@@ -65,6 +65,8 @@
       <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Subtotal</span><span>$<%= (order.subtotal_cents / 100).toFixed(2) %></span></div>
       <% if (order.discount_cents) { %>
         <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Discount (<%= order.discount_code %>)</span><span>-$<%= (order.discount_cents / 100).toFixed(2) %></span></div>
+      <% } else if (order.discount_code) { %>
+        <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Code used</span><span><%= order.discount_code %></span></div>
       <% } %>
       <div style="display:flex; justify-content:space-between; padding:4px 0;"><span>Shipping</span><span>$<%= (order.shipping_cents / 100).toFixed(2) %></span></div>
       <div style="display:flex; justify-content:space-between; padding:8px 0 0; margin-top:6px; border-top:1px solid var(--line); font-weight:600;"><span>Total</span><span>$<%= (order.total_cents / 100).toFixed(2) %></span></div>

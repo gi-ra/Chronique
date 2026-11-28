@@ -3,7 +3,7 @@ const db = require('../db/database');
 const { getStripe } = require('../lib/stripe');
 const { calculateShipping, getShippingSettings } = require('../lib/shipping');
 const { subscribeToKlaviyo } = require('../lib/klaviyo');
-const { isOnSale, effectivePrice } = require('../lib/pricing');
+const { isOnSale, effectivePrice, evaluateCode } = require('../lib/pricing');
 
 // Every email form on the site includes a hidden "website" field that real
 // visitors never see or fill in (see the honeypot CSS in site.css) — a bot
@@ -76,7 +76,8 @@ function parseStudio(row) {
 
 // ---------- Products ----------
 router.get('/products', (req, res) => {
-  const rows = db.prepare('SELECT * FROM products ORDER BY sort_order ASC').all();
+  // Hidden products (is_active = 0) never reach the shop.
+  const rows = db.prepare('SELECT * FROM products WHERE is_active = 1 ORDER BY sort_order ASC').all();
   const stockTotals = db
     .prepare('SELECT product_id, SUM(stock) AS total FROM product_variants GROUP BY product_id')
     .all();
@@ -91,7 +92,7 @@ router.get('/products', (req, res) => {
 });
 
 router.get('/products/:id', (req, res) => {
-  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  const row = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not found' });
   res.json({
     ...parseProduct(row),
@@ -107,7 +108,7 @@ router.get('/categories', (req, res) => {
 // ---------- Collections (editorial page — separate from category/menu) ----------
 router.get('/collections', (req, res) => {
   const rows = db.prepare('SELECT * FROM collections ORDER BY sort_order ASC').all();
-  const productRows = db.prepare('SELECT collections FROM products').all();
+  const productRows = db.prepare('SELECT collections FROM products WHERE is_active = 1').all();
   const counts = {};
   productRows.forEach((p) => {
     JSON.parse(p.collections || '[]').forEach((cid) => {
@@ -183,37 +184,26 @@ router.post('/shipping/quote', (req, res) => {
 // ---------- Discount codes ----------
 // Shared by the cart page's "Apply" button (a preview) and checkout itself
 // (which always re-validates server-side rather than trusting the client).
-function resolveDiscount(code, subtotalCents) {
-  if (!code) return { valid: false, discountCents: 0, codeRow: null, error: null };
+// lines: [{ product (db row), quantity }]. Rules live in lib/pricing.js.
+function resolveDiscount(code, lines) {
+  if (!code) return { valid: false, discountCents: 0, freeShipping: false, codeRow: null, error: null };
   const row = db.prepare('SELECT * FROM discount_codes WHERE code = ? COLLATE NOCASE').get(code.trim());
-  if (!row || !row.active) {
-    return { valid: false, discountCents: 0, codeRow: null, error: 'That code is not valid.' };
-  }
-  if (row.max_uses != null && row.used_count >= row.max_uses) {
-    return { valid: false, discountCents: 0, codeRow: null, error: 'That code has already been used up.' };
-  }
-  if (subtotalCents < row.min_subtotal_cents) {
-    return {
-      valid: false,
-      discountCents: 0,
-      codeRow: null,
-      error: `That code needs a minimum order of $${(row.min_subtotal_cents / 100).toFixed(2)}.`,
-    };
-  }
-  const discountCents =
-    row.type === 'percent'
-      ? Math.round((subtotalCents * row.value) / 100)
-      : Math.min(row.value, subtotalCents);
-  return { valid: true, discountCents, codeRow: row, error: null };
+  return evaluateCode(row, lines);
 }
 
+// The cart sends { code, items: [{ productId, quantity }] }; prices are
+// looked up here, never taken from the browser.
 router.post('/discount/validate', (req, res) => {
-  const { code, subtotalCents } = req.body;
-  const result = resolveDiscount(code, Math.max(0, parseInt(subtotalCents, 10) || 0));
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  const getProduct = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1');
+  const lines = items
+    .map((it) => ({ product: getProduct.get(it.productId), quantity: Math.max(1, parseInt(it.quantity, 10) || 1) }))
+    .filter((l) => l.product);
+  const result = resolveDiscount(req.body.code, lines);
   if (!result.valid) {
     return res.status(400).json({ valid: false, error: result.error || 'That code is not valid.' });
   }
-  res.json({ valid: true, discountCents: result.discountCents });
+  res.json({ valid: true, discountCents: result.discountCents, freeShipping: result.freeShipping });
 });
 
 // ---------- Back-in-stock notifications ----------
@@ -302,9 +292,9 @@ router.post('/checkout/create-session', async (req, res) => {
   // Validate every line against real products/variants and current stock.
   const resolved = [];
   for (const item of items) {
-    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(item.productId);
+    const product = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(item.productId);
     if (!product) {
-      return res.status(400).json({ error: `A product in your bag no longer exists.` });
+      return res.status(400).json({ error: `A product in your bag is no longer available.` });
     }
     const variant = db
       .prepare('SELECT * FROM product_variants WHERE product_id = ? AND size = ? AND color = ?')
@@ -324,16 +314,18 @@ router.post('/checkout/create-session', async (req, res) => {
   );
 
   let discountCents = 0;
+  let freeShippingCode = false;
   if (discountCode) {
-    const discount = resolveDiscount(discountCode, subtotalCents);
+    const discount = resolveDiscount(discountCode, resolved);
     if (!discount.valid) {
       return res.status(400).json({ error: discount.error || 'That discount code is not valid.' });
     }
     discountCents = discount.discountCents;
+    freeShippingCode = discount.freeShipping;
   }
 
   const quote = calculateShipping({ subtotalCents, country, postcode, line1, line2 });
-  const shippingCents = quote.cents;
+  const shippingCents = freeShippingCode ? 0 : quote.cents;
   const totalCents = Math.max(0, subtotalCents - discountCents + shippingCents);
   const shippingRegion = quote.isLocalDelivery
     ? (quote.deliveryMethod === 'hand' ? 'local_hand' : 'local_courier')

@@ -128,17 +128,25 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price_cents INTEGER NOT NULL DEFAULT 0
 );
 
--- A code a shopper can enter at checkout for a discount. value is either a
--- whole percent (1-100) or a fixed amount in cents, depending on type.
+-- A code a shopper can enter at checkout for a discount. value is a whole
+-- percent (1-100) for 'percent', an amount in cents for 'fixed', and
+-- ignored for 'free_shipping'. starts_at/ends_at are optional YYYY-MM-DD
+-- dates (inclusive, shop time). applies_to limits which items the discount
+-- counts: 'all', or only the product/collection ids listed in target_ids.
+-- Keep in sync with DISCOUNT_CODES_TABLE in db/database.js.
 CREATE TABLE IF NOT EXISTS discount_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT UNIQUE NOT NULL,
-  type TEXT NOT NULL CHECK(type IN ('percent','fixed')),
-  value INTEGER NOT NULL,
+  type TEXT NOT NULL CHECK(type IN ('percent','fixed','free_shipping')),
+  value INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   min_subtotal_cents INTEGER NOT NULL DEFAULT 0,
   max_uses INTEGER, -- NULL = unlimited
   used_count INTEGER NOT NULL DEFAULT 0,
+  starts_at TEXT NOT NULL DEFAULT '',
+  ends_at TEXT NOT NULL DEFAULT '',
+  applies_to TEXT NOT NULL DEFAULT 'all', -- all | products | collections
+  target_ids TEXT NOT NULL DEFAULT '[]',  -- JSON array of product or collection ids
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

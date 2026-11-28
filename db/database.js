@@ -88,6 +88,49 @@ ensureColumn('orders', 'newsletter_optin', 'INTEGER NOT NULL DEFAULT 0');
 // not on sale; see lib/pricing.js for how it's applied.
 ensureColumn('products', 'sale_price', 'REAL');
 
+// Sale scheduling: optional YYYY-MM-DD dates (inclusive, shop time) the
+// sale price applies between. Blank means no limit on that side.
+ensureColumn('products', 'sale_starts', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('products', 'sale_ends', "TEXT NOT NULL DEFAULT ''");
+// 0 hides a product from the shop (and blocks it at checkout) without
+// deleting it — for drafts, or pieces taken down for now.
+ensureColumn('products', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+
+// discount_codes gained a 'free_shipping' type, which needs a different
+// CHECK constraint. SQLite can't alter a constraint in place, so an older
+// table is rebuilt once with the new definition (keeping every code and
+// its usage count). Must match the CREATE TABLE in schema.sql.
+const DISCOUNT_CODES_TABLE = `
+  CREATE TABLE discount_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT UNIQUE NOT NULL,
+    type TEXT NOT NULL CHECK(type IN ('percent','fixed','free_shipping')),
+    value INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    min_subtotal_cents INTEGER NOT NULL DEFAULT 0,
+    max_uses INTEGER,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    starts_at TEXT NOT NULL DEFAULT '',
+    ends_at TEXT NOT NULL DEFAULT '',
+    applies_to TEXT NOT NULL DEFAULT 'all',
+    target_ids TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`;
+const discountTableSql = db
+  .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'discount_codes'")
+  .get().sql;
+if (!discountTableSql.includes('free_shipping')) {
+  db.transaction(() => {
+    db.exec('ALTER TABLE discount_codes RENAME TO discount_codes_old');
+    db.exec(DISCOUNT_CODES_TABLE);
+    db.exec(`
+      INSERT INTO discount_codes (id, code, type, value, active, min_subtotal_cents, max_uses, used_count, created_at)
+      SELECT id, code, type, value, active, min_subtotal_cents, max_uses, used_count, created_at FROM discount_codes_old
+    `);
+    db.exec('DROP TABLE discount_codes_old');
+  })();
+}
+
 // Seed the canonical category list once, the first time this table is
 // empty — matches the site's original fixed categories, so the nav's Shop
 // menu and the shop page's filter chips start populated (in sync) instead

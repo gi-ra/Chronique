@@ -45,7 +45,7 @@ router.get('/shop', (req, res) => {
 });
 
 router.get('/shop/:id', (req, res) => {
-  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  const product = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(req.params.id);
   if (!product) {
     return renderPage(res, { title: 'Piece not found', noindex: true, canonicalPath: `/shop/${req.params.id}` }, 404);
   }
@@ -185,7 +185,7 @@ router.get('/sitemap.xml', (req, res) => {
     '/', '/shop', '/collections', '/about', '/news', '/studio', '/gathering',
     '/size-chart', '/client-services', '/legal',
   ];
-  const products = db.prepare('SELECT id FROM products ORDER BY sort_order ASC').all();
+  const products = db.prepare('SELECT id FROM products WHERE is_active = 1 ORDER BY sort_order ASC').all();
   const posts = db.prepare('SELECT slug FROM news_posts ORDER BY sort_order ASC').all();
   const collections = db.prepare('SELECT id FROM collections ORDER BY sort_order ASC').all();
 

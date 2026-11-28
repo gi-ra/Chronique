@@ -8,7 +8,7 @@ const { syncVariants, PHOTO_FORMATS, sizesForType } = require('../lib/variants')
 const { getLowStockThreshold, getShippingSettings } = require('../lib/shipping');
 const { sendBackInStockEmail, sendShippingUpdateEmail } = require('../lib/mailer');
 const { getStripe } = require('../lib/stripe');
-const { isOnSale, effectivePrice, parseSalePrice } = require('../lib/pricing');
+const { isOnSale, saleStatus, effectivePrice, parseSalePrice, parseDate, codeStatus } = require('../lib/pricing');
 const { parseShopifyCsv, downloadProductImages, stripDangerousTags, slugify: csvSlugify } = require('../lib/shopifyImport');
 const { DEFAULT_GUIDES, defaultGuideTypeForCategory } = require('../lib/sizeGuide');
 
@@ -109,7 +109,7 @@ router.get('/', (req, res) => {
       SELECT pv.*, p.name AS productName
       FROM product_variants pv
       JOIN products p ON p.id = pv.product_id
-      WHERE pv.stock > 0 AND pv.stock <= ?
+      WHERE pv.stock > 0 AND pv.stock <= ? AND p.is_active = 1
       ORDER BY pv.stock ASC
       LIMIT 10
     `)
@@ -119,12 +119,30 @@ router.get('/', (req, res) => {
       SELECT pv.*, p.name AS productName
       FROM product_variants pv
       JOIN products p ON p.id = pv.product_id
-      WHERE pv.stock = 0
+      WHERE pv.stock = 0 AND p.is_active = 1
       LIMIT 10
     `)
     .all();
 
-  res.render('dashboard', { counts, revenue, bestSellers, lowStock, outOfStock });
+  // Paid but not yet shipped — the first thing to deal with each day.
+  const toShip = db
+    .prepare(`
+      SELECT o.id, o.customer_name, o.customer_email, o.total_cents, o.created_at, o.shipping_method, o.channel,
+        (SELECT COALESCE(SUM(quantity),0) FROM order_items WHERE order_id = o.id) AS units
+      FROM orders o
+      WHERE o.status = 'paid'
+      ORDER BY o.created_at ASC
+    `)
+    .all();
+
+  const allProducts = db.prepare('SELECT price, sale_price, sale_starts, sale_ends, is_active FROM products').all();
+  const shopStats = {
+    hidden: allProducts.filter((p) => !p.is_active).length,
+    onSale: allProducts.filter((p) => p.is_active && isOnSale(p)).length,
+    activeCodes: db.prepare('SELECT * FROM discount_codes').all().filter((c) => codeStatus(c) === 'active').length,
+  };
+
+  res.render('dashboard', { counts, revenue, bestSellers, lowStock, outOfStock, toShip, shopStats });
 });
 
 /* ================= PRODUCTS ================= */
@@ -269,12 +287,14 @@ router.get('/products', (req, res) => {
     'SELECT COALESCE(SUM(stock),0) AS total, COALESCE(MIN(stock),0) AS lowest FROM product_variants WHERE product_id = ?'
   );
   res.render('products/list', {
+    collections: allCollections(),
+    notice: req.query.notice || '',
     products: products.map((p) => {
       const s = stockRow.get(p.id);
       let stockState = 'ok';
       if (s.total === 0) stockState = 'out';
       else if (s.lowest <= threshold) stockState = 'low';
-      return { ...p, onSale: isOnSale(p), photos: JSON.parse(p.photos || '[]'), totalStock: s.total, stockState };
+      return { ...p, saleState: saleStatus(p), photos: JSON.parse(p.photos || '[]'), totalStock: s.total, stockState };
     }),
   });
 });
@@ -292,14 +312,16 @@ router.post('/products/:id/duplicate', (req, res) => {
   const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM products').get().m;
 
   db.prepare(`
-    INSERT INTO products (id, name, category, price, sale_price, icon, colors, is_new, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (id, name, category, price, sale_price, sale_starts, sale_ends, is_active, icon, colors, is_new, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     newId,
     `${original.name} (copy)`,
     original.category,
     original.price,
     original.sale_price,
+    original.sale_starts,
+    original.sale_ends,
     original.icon,
     original.colors,
     0,
@@ -434,6 +456,80 @@ router.post('/products/import', csvUpload.single('csvFile'), async (req, res) =>
   });
 });
 
+// Apply one change to every product ticked on the Products list. Must stay
+// above POST /products/:id, or "bulk" would be taken for a product id.
+router.post('/products/bulk', (req, res) => {
+  const ids = [].concat(req.body.ids || []).filter(Boolean);
+  const action = req.body.action || '';
+  if (!ids.length) {
+    return res.redirect('/admin/products?notice=' + encodeURIComponent('Tick at least one product first.'));
+  }
+  const getProduct = db.prepare('SELECT * FROM products WHERE id = ?');
+  const setFlag = (column, value) => {
+    const stmt = db.prepare(`UPDATE products SET ${column} = ? WHERE id = ?`);
+    ids.forEach((id) => stmt.run(value, id));
+  };
+  let message = '';
+
+  db.transaction(() => {
+    switch (action) {
+      case 'sale': {
+        const percent = parseFloat(req.body.percent);
+        if (!(percent > 0 && percent < 100)) {
+          message = 'Enter a percentage between 1 and 99.';
+          return;
+        }
+        const starts = parseDate(req.body.saleStarts);
+        const ends = parseDate(req.body.saleEnds);
+        const stmt = db.prepare('UPDATE products SET sale_price = ?, sale_starts = ?, sale_ends = ? WHERE id = ?');
+        ids.forEach((id) => {
+          const p = getProduct.get(id);
+          if (!p) return;
+          // Whole dollars, matching how prices are shown in the shop.
+          const sale = Math.round(p.price * (1 - percent / 100));
+          stmt.run(sale > 0 && sale < p.price ? sale : null, starts, ends, id);
+        });
+        message = `${percent}% sale set on ${ids.length} product${ids.length === 1 ? '' : 's'}.`;
+        break;
+      }
+      case 'clear_sale': {
+        const stmt = db.prepare("UPDATE products SET sale_price = NULL, sale_starts = '', sale_ends = '' WHERE id = ?");
+        ids.forEach((id) => stmt.run(id));
+        message = 'Sale removed.';
+        break;
+      }
+      case 'new_on': setFlag('is_new', 1); message = 'Marked as New.'; break;
+      case 'new_off': setFlag('is_new', 0); message = 'New tag removed.'; break;
+      case 'curated_on': setFlag('is_curated', 1); message = 'Added to Curated.'; break;
+      case 'curated_off': setFlag('is_curated', 0); message = 'Removed from Curated.'; break;
+      case 'show': setFlag('is_active', 1); message = 'Now showing in the shop.'; break;
+      case 'hide': setFlag('is_active', 0); message = 'Hidden from the shop.'; break;
+      case 'add_collection':
+      case 'remove_collection': {
+        const collectionId = req.body.collection;
+        if (!collectionId || !db.prepare('SELECT 1 FROM collections WHERE id = ?').get(collectionId)) {
+          message = 'Pick a collection first.';
+          return;
+        }
+        const stmt = db.prepare('UPDATE products SET collections = ? WHERE id = ?');
+        ids.forEach((id) => {
+          const p = getProduct.get(id);
+          if (!p) return;
+          const current = JSON.parse(p.collections || '[]').filter((c) => c !== collectionId);
+          if (action === 'add_collection') current.push(collectionId);
+          stmt.run(JSON.stringify(current), id);
+        });
+        message = action === 'add_collection' ? 'Added to collection.' : 'Removed from collection.';
+        break;
+      }
+      default:
+        message = 'Choose an action first.';
+    }
+  })();
+
+  res.redirect('/admin/products?notice=' + encodeURIComponent(message));
+});
+
 router.post('/products', upload.array('newPhotos', 8), (req, res) => {
   const { id, name, category, price, icon, colors, sizes, description } = req.body;
   const productType = ['garment', 'photo', 'accessory'].includes(req.body.productType)
@@ -454,14 +550,17 @@ router.post('/products', upload.array('newPhotos', 8), (req, res) => {
   ensureCategoryExists(category);
 
   db.prepare(`
-    INSERT INTO products (id, name, category, price, sale_price, icon, colors, is_new, is_curated, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (id, name, category, price, sale_price, sale_starts, sale_ends, is_active, icon, colors, is_new, is_curated, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     cleanId,
     name,
     category,
     parseFloat(price) || 0,
     parseSalePrice(req.body.salePrice, parseFloat(price) || 0),
+    parseDate(req.body.saleStarts),
+    parseDate(req.body.saleEnds),
+    req.body.isActive === '0' ? 0 : 1,
     icon,
     JSON.stringify(colorList),
     isNew,
@@ -544,13 +643,16 @@ router.post('/products/:id', upload.array('newPhotos', 8), (req, res) => {
   ensureCategoryExists(category);
 
   db.prepare(`
-    UPDATE products SET name=?, category=?, price=?, sale_price=?, icon=?, colors=?, is_new=?, is_curated=?, description=?, photos=?, product_type=?, info_sections=?, size_guide_type=?, size_guide_data=?, collections=?
+    UPDATE products SET name=?, category=?, price=?, sale_price=?, sale_starts=?, sale_ends=?, is_active=?, icon=?, colors=?, is_new=?, is_curated=?, description=?, photos=?, product_type=?, info_sections=?, size_guide_type=?, size_guide_data=?, collections=?
     WHERE id=?
   `).run(
     name,
     category,
     parseFloat(price) || 0,
     parseSalePrice(req.body.salePrice, parseFloat(price) || 0),
+    parseDate(req.body.saleStarts),
+    parseDate(req.body.saleEnds),
+    req.body.isActive === '0' ? 0 : 1,
     icon,
     JSON.stringify(colorList),
     isNew,
@@ -932,7 +1034,7 @@ router.post('/gathering/:id/move', (req, res) => {
 });
 
 /* ================= SITE SETTINGS (hero photos) ================= */
-router.get('/settings', (req, res) => {
+function loadSettings() {
   const rows = db.prepare('SELECT key, value FROM site_settings').all();
   const settings = {};
   rows.forEach((r) => { settings[r.key] = r.value; });
@@ -945,21 +1047,33 @@ router.get('/settings', (req, res) => {
   settings.email_header_photo = settings.email_header_photo || '/assets/brandmark-word.png';
   settings.subscribe_enabled = settings.subscribe_enabled === undefined ? '1' : settings.subscribe_enabled;
   settings.collections_heading_enabled = settings.collections_heading_enabled === undefined ? '1' : settings.collections_heading_enabled;
+  return settings;
+}
 
-  const categoryRows = db.prepare('SELECT name FROM categories ORDER BY sort_order ASC').all();
-  const categories = categoryRows.map((r, i) => {
-    const productCount = db
-      .prepare('SELECT COUNT(*) AS c FROM products WHERE category = ?')
-      .get(r.name).c;
-    return { name: r.name, productCount, isFirst: i === 0, isLast: i === categoryRows.length - 1 };
-  });
+router.get('/settings', (req, res) => {
+  res.render('settings/form', { settings: loadSettings(), error: req.query.error || '' });
+});
 
-  res.render('settings/form', {
-    settings,
-    categories,
-    error: req.query.error || '',
+// Shipping rates, low-stock threshold and data exports.
+router.get('/store-settings', (req, res) => {
+  res.render('settings/store', {
+    settings: loadSettings(),
+    saved: !!req.query.saved,
     localDeliveryRadiusKm: getShippingSettings().localRadiusKm,
   });
+});
+
+/* ================= CATEGORIES ================= */
+router.get('/categories', (req, res) => {
+  const categoryRows = db.prepare('SELECT name FROM categories ORDER BY sort_order ASC').all();
+  const countStmt = db.prepare('SELECT COUNT(*) AS c FROM products WHERE category = ?');
+  const categories = categoryRows.map((r, i) => ({
+    name: r.name,
+    productCount: countStmt.get(r.name).c,
+    isFirst: i === 0,
+    isLast: i === categoryRows.length - 1,
+  }));
+  res.render('categories/list', { categories, error: req.query.error || '' });
 });
 
 router.post('/settings/categories/:name/delete', (req, res) => {
@@ -967,13 +1081,13 @@ router.post('/settings/categories/:name/delete', (req, res) => {
   const productCount = db.prepare('SELECT COUNT(*) AS c FROM products WHERE category = ?').get(name).c;
   if (productCount > 0) {
     return res.redirect(
-      `/admin/settings?error=${encodeURIComponent(
+      `/admin/categories?error=${encodeURIComponent(
         `Can't delete "${name}" — ${productCount} product${productCount === 1 ? '' : 's'} still use it. Move or delete ${productCount === 1 ? 'it' : 'them'} first.`
-      )}#categories`
+      )}`
     );
   }
   db.prepare('DELETE FROM categories WHERE name = ?').run(name);
-  res.redirect('/admin/settings#categories');
+  res.redirect('/admin/categories');
 });
 
 function moveCategory(name, direction) {
@@ -991,23 +1105,23 @@ function moveCategory(name, direction) {
 
 router.post('/settings/categories/:name/move', (req, res) => {
   moveCategory(decodeURIComponent(req.params.name), req.body.direction);
-  res.redirect('/admin/settings#categories');
+  res.redirect('/admin/categories');
 });
 
 router.post('/settings/categories/:name/rename', (req, res) => {
   const oldName = decodeURIComponent(req.params.name);
   const newName = (req.body.newName || '').trim();
   if (!newName) {
-    return res.redirect(`/admin/settings?error=${encodeURIComponent('New category name cannot be empty.')}#categories`);
+    return res.redirect(`/admin/categories?error=${encodeURIComponent('New category name cannot be empty.')}`);
   }
   if (newName !== oldName && db.prepare('SELECT 1 FROM categories WHERE name = ?').get(newName)) {
     return res.redirect(
-      `/admin/settings?error=${encodeURIComponent(`"${newName}" already exists — pick a different name, or delete one of the duplicates first.`)}#categories`
+      `/admin/categories?error=${encodeURIComponent(`"${newName}" already exists — pick a different name, or delete one of the duplicates first.`)}`
     );
   }
   db.prepare('UPDATE categories SET name = ? WHERE name = ?').run(newName, oldName);
   db.prepare('UPDATE products SET category = ? WHERE category = ?').run(newName, oldName);
-  res.redirect('/admin/settings#categories');
+  res.redirect('/admin/categories');
 });
 
 router.post(
@@ -1285,27 +1399,106 @@ function toCsv(header, rows) {
 }
 
 /* ================= DISCOUNT CODES ================= */
+const CODE_TYPES = ['percent', 'fixed', 'free_shipping'];
+
+// Reads the discount form into a row-shaped object, or { error }.
+function parseDiscountForm(body) {
+  const code = String(body.code || '').trim().toUpperCase();
+  if (!code || /\s/.test(code)) return { error: 'Enter a code with no spaces, e.g. WELCOME10.' };
+  const type = CODE_TYPES.includes(body.type) ? body.type : 'percent';
+  let value = 0;
+  if (type === 'percent') {
+    value = parseInt(body.value, 10);
+    if (!(value >= 1 && value <= 100)) return { error: 'Percent off must be between 1 and 100.' };
+  } else if (type === 'fixed') {
+    value = Math.round(parseFloat(body.value) * 100);
+    if (!(value > 0)) return { error: 'Enter the dollar amount to take off.' };
+  }
+  const startsAt = parseDate(body.startsAt);
+  const endsAt = parseDate(body.endsAt);
+  if (startsAt && endsAt && endsAt < startsAt) return { error: 'The end date is before the start date.' };
+  const appliesTo = ['all', 'products', 'collections'].includes(body.appliesTo) ? body.appliesTo : 'all';
+  const targets = appliesTo === 'products' ? [].concat(body.productIds || [])
+    : appliesTo === 'collections' ? [].concat(body.collectionIds || []) : [];
+  if (appliesTo !== 'all' && !targets.length) {
+    return { error: `Tick at least one ${appliesTo === 'products' ? 'product' : 'collection'} the code applies to.` };
+  }
+  const maxUses = parseInt(body.maxUses, 10);
+  return {
+    code,
+    type,
+    value,
+    min_subtotal_cents: Math.max(0, Math.round(parseFloat(body.minSubtotal) * 100) || 0),
+    max_uses: maxUses >= 1 ? maxUses : null,
+    starts_at: startsAt,
+    ends_at: endsAt,
+    applies_to: appliesTo,
+    target_ids: JSON.stringify(targets),
+    active: body.active === '0' ? 0 : 1,
+  };
+}
+
+function renderDiscountForm(res, discount, error) {
+  res.status(error ? 400 : 200).render('discounts/form', {
+    discount,
+    error: error || '',
+    products: db.prepare('SELECT id, name, is_active FROM products ORDER BY sort_order ASC').all(),
+    collections: allCollections(),
+  });
+}
+
 router.get('/discounts', (req, res) => {
-  const codes = db.prepare('SELECT * FROM discount_codes ORDER BY created_at DESC').all();
+  const products = {};
+  db.prepare('SELECT id, name FROM products').all().forEach((p) => { products[p.id] = p.name; });
+  const collections = {};
+  allCollections().forEach((c) => { collections[c.id] = c.name; });
+  const codes = db.prepare('SELECT * FROM discount_codes ORDER BY created_at DESC').all().map((c) => {
+    const targets = JSON.parse(c.target_ids || '[]');
+    const names = c.applies_to === 'products' ? targets.map((id) => products[id] || id)
+      : c.applies_to === 'collections' ? targets.map((id) => collections[id] || id) : [];
+    return { ...c, status: codeStatus(c), targetNames: names };
+  });
   res.render('discounts/list', { codes });
 });
 
 router.get('/discounts/new', (req, res) => {
-  res.render('discounts/form', { discount: null });
+  renderDiscountForm(res, null);
 });
 
 router.post('/discounts', (req, res) => {
-  const { code, type, value, minSubtotal, maxUses } = req.body;
+  const d = parseDiscountForm(req.body);
+  if (d.error) return renderDiscountForm(res, { ...req.body, isDraft: true }, d.error);
+  if (db.prepare('SELECT 1 FROM discount_codes WHERE code = ? COLLATE NOCASE').get(d.code)) {
+    return renderDiscountForm(res, { ...req.body, isDraft: true }, `There's already a code called ${d.code}.`);
+  }
   db.prepare(`
-    INSERT INTO discount_codes (code, type, value, min_subtotal_cents, max_uses, active)
-    VALUES (?, ?, ?, ?, ?, 1)
-  `).run(
-    code.trim().toUpperCase(),
-    type === 'fixed' ? 'fixed' : 'percent',
-    type === 'fixed' ? Math.round(parseFloat(value) * 100) || 0 : Math.max(1, Math.min(100, parseInt(value, 10) || 0)),
-    Math.max(0, Math.round(parseFloat(minSubtotal) * 100) || 0),
-    maxUses ? Math.max(1, parseInt(maxUses, 10)) : null
-  );
+    INSERT INTO discount_codes (code, type, value, min_subtotal_cents, max_uses, starts_at, ends_at, applies_to, target_ids, active)
+    VALUES (@code, @type, @value, @min_subtotal_cents, @max_uses, @starts_at, @ends_at, @applies_to, @target_ids, @active)
+  `).run(d);
+  res.redirect('/admin/discounts');
+});
+
+router.get('/discounts/:id/edit', (req, res) => {
+  const row = db.prepare('SELECT * FROM discount_codes WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).send('Discount code not found');
+  renderDiscountForm(res, row);
+});
+
+router.post('/discounts/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM discount_codes WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).send('Discount code not found');
+  const d = parseDiscountForm(req.body);
+  const draft = { ...req.body, id: row.id, used_count: row.used_count, isDraft: true };
+  if (d.error) return renderDiscountForm(res, draft, d.error);
+  if (db.prepare('SELECT 1 FROM discount_codes WHERE code = ? COLLATE NOCASE AND id != ?').get(d.code, row.id)) {
+    return renderDiscountForm(res, draft, `There's already a code called ${d.code}.`);
+  }
+  db.prepare(`
+    UPDATE discount_codes SET code=@code, type=@type, value=@value, min_subtotal_cents=@min_subtotal_cents,
+      max_uses=@max_uses, starts_at=@starts_at, ends_at=@ends_at, applies_to=@applies_to,
+      target_ids=@target_ids, active=@active
+    WHERE id=@id
+  `).run({ ...d, id: row.id });
   res.redirect('/admin/discounts');
 });
 
@@ -1332,7 +1525,7 @@ router.post('/settings/shipping', (req, res) => {
   set.run('shipping_nz_rate_cents', String(nzRate));
   set.run('shipping_row_rate_cents', String(rowRate));
   set.run('low_stock_threshold', String(lowStockThreshold));
-  res.redirect('/admin/settings');
+  res.redirect('/admin/store-settings?saved=1');
 });
 
 /* ================= LEADS (newsletter + back-in-stock signups) ================= */

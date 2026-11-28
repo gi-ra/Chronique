@@ -4,243 +4,297 @@
 <body>
   <%- include('../partials/nav') %>
   <div class="wrap">
-    <h1><%= product ? 'Edit product' : 'Add product' %></h1>
+    <a class="back-link" href="/admin/products">&larr; All products</a>
+    <div class="page-head">
+      <h1><%= product ? product.name : 'Add product' %></h1>
+      <% if (product) { %>
+        <% if (product.is_active) { %>
+          <a class="btn small secondary" href="/shop/<%= product.id %>" target="_blank">View in shop &nearr;</a>
+        <% } else { %>
+          <span class="pill pill-grey">Hidden from shop</span>
+        <% } %>
+      <% } %>
+    </div>
 
     <form method="POST" action="<%= product ? '/admin/products/' + product.id : '/admin/products' %>" enctype="multipart/form-data" onsubmit="return document.getElementById('category').value.trim() ? true : (alert('Choose or add a category first.'), false);">
-      <% if (!product) { %>
-        <label for="id">ID (used in the product's URL, no spaces — e.g. "essential-tee")</label>
-        <input type="text" id="id" name="id" required pattern="[a-z0-9\-]+" placeholder="essential-tee">
-      <% } %>
 
-      <label for="name">Name</label>
-      <input type="text" id="name" name="name" required value="<%= product ? product.name : '' %>">
-
-      <label>Product type</label>
-      <div class="row" id="productTypeRow" style="gap:16px;">
-        <% const currentType = product ? (product.product_type || 'garment') : 'garment'; %>
-        <% [['garment','Garment'],['photo','Photo'],['accessory','Accessory']].forEach(([val,label]) => { %>
-          <label style="font-weight:400; display:inline-flex; align-items:center; gap:6px; width:auto;">
-            <input type="radio" name="productType" value="<%= val %>" style="width:auto;" <%= currentType===val ? 'checked' : '' %>>
-            <%= label %>
-          </label>
-        <% }) %>
+      <%# ---------- Visibility ---------- %>
+      <% const isActive = product ? !!product.is_active : true; %>
+      <div class="card section">
+        <h2>Visibility</h2>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="isActive" value="1" <%= isActive ? 'checked' : '' %>> <span><strong>Showing in shop</strong><br><span class="muted">Customers can see and buy it.</span></span></label>
+          <label class="choice"><input type="radio" name="isActive" value="0" <%= !isActive ? 'checked' : '' %>> <span><strong>Hidden</strong><br><span class="muted">Kept here, but off the shop and can't be bought. Use for drafts or pieces you're resting.</span></span></label>
+        </div>
       </div>
-      <p class="muted" id="productTypeHint" style="margin-top:-8px;"></p>
 
-      <div class="row">
-        <div>
-          <label for="categorySelect">Category</label>
-          <% const currentCategory = product ? product.category : ''; %>
-          <% const categoryIsKnown = (categories || []).includes(currentCategory); %>
-          <select id="categorySelect">
-            <option value="" disabled <%= currentCategory ? '' : 'selected' %>>Choose a category…</option>
-            <% (categories || []).forEach(cat => { %>
-              <option value="<%= cat %>" <%= currentCategory === cat ? 'selected' : '' %>><%= cat %></option>
-            <% }) %>
-            <option value="__new__" <%= currentCategory && !categoryIsKnown ? 'selected' : '' %>>+ Add new category…</option>
-          </select>
-          <input type="text" id="newCategoryInput" placeholder="New category name" style="margin-top:8px; <%= (currentCategory && !categoryIsKnown) ? '' : 'display:none;' %>" value="<%= (currentCategory && !categoryIsKnown) ? currentCategory : '' %>">
-          <p class="muted" id="newCategoryHint" style="margin-top:6px; <%= (currentCategory && !categoryIsKnown) ? '' : 'display:none;' %>">
-            This will appear as a new category in the shop's filter menu as soon as you save.
-          </p>
-          <input type="hidden" id="category" name="category" required value="<%= currentCategory %>">
+      <%# ---------- Basics ---------- %>
+      <div class="card section">
+        <h2>Basics</h2>
+        <% if (!product) { %>
+          <label for="id">ID (used in the product's URL, no spaces — e.g. "essential-tee")</label>
+          <input type="text" id="id" name="id" required pattern="[a-z0-9\-]+" placeholder="essential-tee">
+        <% } %>
+
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" required value="<%= product ? product.name : '' %>">
+
+        <label>Product type</label>
+        <div class="row" id="productTypeRow" style="gap:16px;">
+          <% const currentType = product ? (product.product_type || 'garment') : 'garment'; %>
+          <% [['garment','Garment'],['photo','Photo'],['accessory','Accessory']].forEach(([val,label]) => { %>
+            <label class="inline-choice">
+              <input type="radio" name="productType" value="<%= val %>" <%= currentType===val ? 'checked' : '' %>>
+              <%= label %>
+            </label>
+          <% }) %>
         </div>
-        <div>
-          <label for="price">Price (AUD)</label>
-          <input type="number" id="price" name="price" step="0.01" required value="<%= product ? product.price : '' %>">
+        <p class="muted" id="productTypeHint" style="margin-top:6px;"></p>
+
+        <label for="categorySelect">Category</label>
+        <% const currentCategory = product ? product.category : ''; %>
+        <% const categoryIsKnown = (categories || []).includes(currentCategory); %>
+        <select id="categorySelect">
+          <option value="" disabled <%= currentCategory ? '' : 'selected' %>>Choose a category…</option>
+          <% (categories || []).forEach(cat => { %>
+            <option value="<%= cat %>" <%= currentCategory === cat ? 'selected' : '' %>><%= cat %></option>
+          <% }) %>
+          <option value="__new__" <%= currentCategory && !categoryIsKnown ? 'selected' : '' %>>+ Add new category…</option>
+        </select>
+        <input type="text" id="newCategoryInput" placeholder="New category name" style="margin-top:8px; <%= (currentCategory && !categoryIsKnown) ? '' : 'display:none;' %>" value="<%= (currentCategory && !categoryIsKnown) ? currentCategory : '' %>">
+        <p class="muted" id="newCategoryHint" style="margin-top:6px; <%= (currentCategory && !categoryIsKnown) ? '' : 'display:none;' %>">
+          This will appear as a new category in the shop's filter menu as soon as you save.
+        </p>
+        <input type="hidden" id="category" name="category" required value="<%= currentCategory %>">
+
+        <label for="description">Description</label>
+        <textarea id="description" name="description"><%= product ? product.description : '' %></textarea>
+      </div>
+
+      <%# ---------- Price & sale ---------- %>
+      <div class="card section">
+        <h2>Price &amp; sale</h2>
+        <div class="row">
+          <div>
+            <label for="price">Price (AUD)</label>
+            <input type="number" id="price" name="price" step="0.01" required value="<%= product ? product.price : '' %>">
+          </div>
+          <div>
+            <label for="salePrice">Sale price (AUD, optional)</label>
+            <input type="number" id="salePrice" name="salePrice" step="0.01" min="0" placeholder="Not on sale" value="<%= product && product.sale_price ? product.sale_price : '' %>">
+          </div>
         </div>
-        <div>
-          <label for="salePrice">Sale price (AUD, optional)</label>
-          <input type="number" id="salePrice" name="salePrice" step="0.01" min="0" placeholder="Not on sale" value="<%= product && product.sale_price ? product.sale_price : '' %>">
-          <p class="muted" id="salePriceHint" style="margin-top:6px;">Leave blank for no sale. Must be lower than the price. The shop shows the old price crossed out.</p>
+        <div class="row">
+          <div>
+            <label for="saleStarts">Sale starts (optional)</label>
+            <input type="date" id="saleStarts" name="saleStarts" value="<%= product ? (product.sale_starts || '') : '' %>">
+          </div>
+          <div>
+            <label for="saleEnds">Sale ends (optional, last day of the sale)</label>
+            <input type="date" id="saleEnds" name="saleEnds" value="<%= product ? (product.sale_ends || '') : '' %>">
+          </div>
         </div>
+        <p class="muted" id="salePriceHint" style="margin-top:10px;">Leave the sale price blank for no sale. Leave the dates blank to start now and run until you remove it. Dates use Queensland time.</p>
       </div>
       <script>
         (function(){
           var price = document.getElementById('price');
           var sale = document.getElementById('salePrice');
+          var starts = document.getElementById('saleStarts');
+          var ends = document.getElementById('saleEnds');
           var hint = document.getElementById('salePriceHint');
           var base = hint.textContent;
+          function fmt(d){ return d.split('-').reverse().join('/'); }
           function update(){
             var p = parseFloat(price.value), s = parseFloat(sale.value);
             if (!sale.value || !(s > 0)) { hint.textContent = base; hint.style.color = ''; return; }
             if (!(s < p)) { hint.textContent = 'Sale price must be lower than the price, so it will be ignored.'; hint.style.color = '#B3261E'; return; }
-            hint.textContent = Math.round((1 - s / p) * 100) + '% off. Shop shows $' + p + ' crossed out, then $' + s + '.';
+            if (starts.value && ends.value && ends.value < starts.value) { hint.textContent = 'The end date is before the start date, so the sale will never run.'; hint.style.color = '#B3261E'; return; }
+            var when = starts.value && ends.value ? ' from ' + fmt(starts.value) + ' to ' + fmt(ends.value)
+              : starts.value ? ' from ' + fmt(starts.value) : ends.value ? ' until the end of ' + fmt(ends.value) : ' starting now';
+            hint.textContent = Math.round((1 - s / p) * 100) + '% off' + when + '. Shop shows $' + p + ' crossed out, then $' + s + '.';
             hint.style.color = '';
           }
-          price.addEventListener('input', update); sale.addEventListener('input', update); update();
+          [price, sale, starts, ends].forEach(function(el){ el.addEventListener('input', update); });
+          update();
         })();
       </script>
 
-      <label>Collections</label>
-      <p class="muted" style="margin-top:-4px;">
-        Optional editorial groupings shown on the Collections page — separate from category
-        above, which only drives the shop's filter menu. Tick any this product belongs to, or
-        type new ones below (comma separated) to create and add them in one go.
-      </p>
-      <% const currentCollections = product ? (product.collections || []) : []; %>
-      <div style="display:flex; gap:14px; flex-wrap:wrap;">
-        <% (collections || []).forEach(c => { %>
-          <label style="font-weight:400; display:inline-flex; align-items:center; gap:6px; width:auto;">
-            <input type="checkbox" name="collections" value="<%= c.id %>" style="width:auto;" <%= currentCollections.includes(c.id) ? 'checked' : '' %>>
-            <%= c.name %>
-          </label>
-        <% }) %>
-      </div>
-      <input type="text" id="newCollections" name="newCollections" placeholder="e.g. Studio Essentials, Curated" style="margin-top:10px;">
-
-      <label for="icon">Icon</label>
-      <select id="icon" name="icon">
-        <% ['icon-tee','icon-crewneck','icon-coat','icon-trouser','icon-cap','icon-tote','icon-card'].forEach(ic => { %>
-          <option value="<%= ic %>" <%= product && product.icon===ic ? 'selected' : '' %>><%= ic %></option>
-        <% }) %>
-      </select>
-
-      <% const currentColorList = product ? product.colors.split(',').map(c => c.trim()).filter(Boolean) : []; %>
-      <div id="colorsField">
-        <label for="colors">Colours (comma separated)</label>
-        <input type="text" id="colors" name="colors" value="<%= product ? product.colors : '' %>" placeholder="Ink, Ivory, Stone">
-        <div id="colorPreview" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
-        <p class="muted" style="margin-top:6px;">Not case-sensitive. Any name not recognised shows as grey above and falls back to grey on the live site too — recognised names: Black, Ink, White, Ivory, Cream, Ecru, Stone, Sand, Taupe, Beige, Grey, Charcoal, Slate, Silver, Camel, Tan, Brown, Chocolate, Espresso, Cognac, Chestnut, Mahogany, Walnut, Rust, Terracotta, Clay, Mocha, Olive, Sage, Forest, Emerald, Green, Khaki, Mint, Moss, Navy, Denim, Indigo, Cobalt, Sky, Teal, Turquoise, Steel, Blue, Red, Burgundy, Maroon, Wine, Rose, Blush, Pink, Coral, Plum, Lavender, Purple, Mustard, Gold, Bronze, Orange, Apricot, Yellow, Peach.</p>
+      <%# ---------- Photos ---------- %>
+      <div class="card section">
+        <h2>Photos</h2>
+        <% if (product && product.photos.length) { %>
+          <p class="muted">Untick "keep" to remove a photo. Pick one as the main image.</p>
+          <div class="photo-grid">
+            <% product.photos.forEach((url, i) => { %>
+              <div class="item">
+                <img src="<%= url %>" alt="">
+                <label class="inline-choice" style="margin:0;">
+                  <input type="checkbox" name="keepPhotos" value="<%= url %>" checked> keep
+                </label>
+                <label class="inline-choice" style="margin:0;">
+                  <input type="radio" name="mainPhoto" value="<%= url %>" <%= i === 0 ? 'checked' : '' %>> main
+                </label>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+        <label for="newPhotos">Add photos</label>
+        <input type="file" id="newPhotos" name="newPhotos" accept="image/*" multiple>
+        <p class="muted" style="margin-top:6px;">A new photo only becomes the main image if none of the existing ones is picked as main.</p>
       </div>
 
-      <div id="photoFormatField" style="display:none;">
-        <label>Available as</label>
-        <div style="display:flex; gap:16px; flex-wrap:wrap;">
-          <% (photoFormats || []).forEach(fmt => { %>
-            <label style="font-weight:400; display:inline-flex; align-items:center; gap:6px; width:auto;">
-              <input type="checkbox" class="photo-format-check" value="<%= fmt %>" style="width:auto;" <%= currentColorList.includes(fmt) ? 'checked' : '' %>>
-              <%= fmt %>
-            </label>
-          <% }) %>
+      <%# ---------- Options & stock ---------- %>
+      <div class="card section">
+        <h2>Options &amp; stock</h2>
+        <% const currentColorList = product ? product.colors.split(',').map(c => c.trim()).filter(Boolean) : []; %>
+        <div id="colorsField">
+          <label for="colors">Colours (comma separated)</label>
+          <input type="text" id="colors" name="colors" value="<%= product ? product.colors : '' %>" placeholder="Ink, Ivory, Stone">
+          <div id="colorPreview" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
+          <details class="hint-details">
+            <summary>Which colour names are recognised?</summary>
+            <p class="muted">Not case-sensitive. Any other name shows as grey: Black, Ink, White, Ivory, Cream, Ecru, Stone, Sand, Taupe, Beige, Grey, Charcoal, Slate, Silver, Camel, Tan, Brown, Chocolate, Espresso, Cognac, Chestnut, Mahogany, Walnut, Rust, Terracotta, Clay, Mocha, Olive, Sage, Forest, Emerald, Green, Khaki, Mint, Moss, Navy, Denim, Indigo, Cobalt, Sky, Teal, Turquoise, Steel, Blue, Red, Burgundy, Maroon, Wine, Rose, Blush, Pink, Coral, Plum, Lavender, Purple, Mustard, Gold, Bronze, Orange, Apricot, Yellow, Peach.</p>
+          </details>
         </div>
-        <p class="muted" style="margin-top:6px;">Pick digital, one or more print materials, or both. Leave all unchecked to default to Digital only.</p>
-      </div>
 
-      <label for="sizes" id="sizesLabel">Sizes (comma separated — leave blank to use the default for this product type: XS–XL for garments, ONE SIZE otherwise)</label>
-      <input type="text" id="sizes" name="sizes" value="<%= product ? product.sizes : '' %>" placeholder="XS, S, M, L, XL">
+        <div id="photoFormatField" style="display:none;">
+          <label>Available as</label>
+          <div style="display:flex; gap:16px; flex-wrap:wrap;">
+            <% (photoFormats || []).forEach(fmt => { %>
+              <label class="inline-choice">
+                <input type="checkbox" class="photo-format-check" value="<%= fmt %>" <%= currentColorList.includes(fmt) ? 'checked' : '' %>>
+                <%= fmt %>
+              </label>
+            <% }) %>
+          </div>
+          <p class="muted" style="margin-top:6px;">Pick digital, one or more print materials, or both. Leave all unchecked to default to Digital only.</p>
+        </div>
 
-      <label>Size guide</label>
-      <p class="muted" style="margin-top:-4px;">
-        The measurements chart behind the "Size guide" link next to Size on this product's page.
-        Left on Auto, it uses the shared chart for this product's category — pick "Tops" or
-        "Bottoms" measurements below to enter this product's own numbers instead, since not every
-        piece in a category is cut the same. Sizes with no match here just show 0 — fill in the
-        ones this product actually comes in.
-      </p>
-      <% const currentGuideType = product ? (product.sizeGuideType || '') : ''; %>
-      <div class="row" id="sizeGuideTypeRow" style="gap:16px; flex-wrap:wrap;">
-        <% [['', 'Auto (based on category)'], ['tops', 'Tops measurements'], ['bottoms', 'Bottoms measurements'], ['none', 'No size guide']].forEach(([val, label]) => { %>
-          <label style="font-weight:400; display:inline-flex; align-items:center; gap:6px; width:auto;">
-            <input type="radio" name="sizeGuideType" value="<%= val %>" style="width:auto;" <%= currentGuideType===val ? 'checked' : '' %>>
-            <%= label %>
-          </label>
-        <% }) %>
-      </div>
+        <label for="sizes" id="sizesLabel">Sizes (comma separated)</label>
+        <input type="text" id="sizes" name="sizes" value="<%= product ? product.sizes : '' %>" placeholder="XS, S, M, L, XL">
+        <p class="muted" style="margin-top:6px;">Leave blank for the default: XS–XL for garments, ONE SIZE otherwise.</p>
 
-      <% [['tops', sizeGuideEditorTops], ['bottoms', sizeGuideEditorBottoms]].forEach(([type, editor]) => { %>
-        <div class="size-guide-table-field" data-guide-type="<%= type %>" style="display:none; margin-top:14px;">
+        <% if (!product) { %>
+          <label for="initialStock">Starting stock (for every size/colour combination)</label>
+          <input type="number" id="initialStock" name="initialStock" min="0" step="1" value="10" style="max-width:160px;">
+        <% } %>
+
+        <% if (product && variants && variants.length) { %>
+          <label>Stock</label>
+          <p class="muted" style="margin-top:0;">
+            One row per size/colour. Change the sizes or colours above and save to add or remove
+            rows. New rows start at 0.
+          </p>
           <table>
-            <thead><tr><th>Size</th><% editor.columns.forEach(c => { %><th><%= c %></th><% }) %></tr></thead>
+            <thead><tr><th>Size</th><th>Colour</th><th>In stock</th></tr></thead>
             <tbody>
-              <% Object.keys(editor.rows).forEach(size => { %>
+              <% variants.forEach(v => { %>
                 <tr>
-                  <td><%= size %></td>
-                  <% editor.rows[size].forEach((v, i) => { %>
-                    <td><input type="number" step="0.1" name="sizeGuideValue_<%= size %>_<%= i %>" value="<%= v %>" style="max-width:90px;"></td>
-                  <% }) %>
+                  <td><%= v.size %></td>
+                  <td><%= v.color %></td>
+                  <td style="max-width:110px;">
+                    <input type="number" name="stock[<%= v.id %>]" min="0" step="1" value="<%= v.stock %>">
+                  </td>
                 </tr>
               <% }) %>
             </tbody>
           </table>
-          <p class="muted" style="margin-top:6px;">Inches. Shown converted to cm and Int'l sizing automatically on the product page.</p>
+        <% } %>
+      </div>
+
+      <%# ---------- Where it shows ---------- %>
+      <div class="card section">
+        <h2>Where it shows</h2>
+        <label class="inline-choice" style="margin-top:0;">
+          <input type="checkbox" name="isNew" value="1" <%= product && product.is_new ? 'checked' : '' %>>
+          Mark as "New"
+        </label>
+        <label class="inline-choice">
+          <input type="checkbox" name="isCurated" value="1" <%= product && product.is_curated ? 'checked' : '' %>>
+          Include in "Curated" (the nav's Curated filter)
+        </label>
+
+        <label>Collections</label>
+        <% const currentCollections = product ? (product.collections || []) : []; %>
+        <div style="display:flex; gap:14px; flex-wrap:wrap;">
+          <% (collections || []).forEach(c => { %>
+            <label class="inline-choice" style="margin:0;">
+              <input type="checkbox" name="collections" value="<%= c.id %>" <%= currentCollections.includes(c.id) ? 'checked' : '' %>>
+              <%= c.name %>
+            </label>
+          <% }) %>
         </div>
-      <% }) %>
+        <input type="text" id="newCollections" name="newCollections" placeholder="Or create new ones: Studio Essentials, Fall '26" style="margin-top:10px;">
 
-      <% if (!product) { %>
-        <label for="initialStock">Starting stock (applied to every size/colour combination this creates)</label>
-        <input type="number" id="initialStock" name="initialStock" min="0" step="1" value="10">
-      <% } %>
+        <label for="icon">Icon</label>
+        <select id="icon" name="icon" style="max-width:240px;">
+          <% ['icon-tee','icon-crewneck','icon-coat','icon-trouser','icon-cap','icon-tote','icon-card'].forEach(ic => { %>
+            <option value="<%= ic %>" <%= product && product.icon===ic ? 'selected' : '' %>><%= ic %></option>
+          <% }) %>
+        </select>
+      </div>
 
-      <label>
-        <input type="checkbox" name="isNew" value="1" <%= product && product.is_new ? 'checked' : '' %> style="width:auto; display:inline-block; margin-right:6px;">
-        Mark as "New"
-      </label>
+      <%# ---------- Size guide (folded) ---------- %>
+      <% const currentGuideType = product ? (product.sizeGuideType || '') : ''; %>
+      <details class="card section fold">
+        <summary><h2>Size guide</h2><span class="muted"><%= { '': 'Auto (from category)', tops: 'Custom tops chart', bottoms: 'Custom bottoms chart', none: 'Hidden' }[currentGuideType] %></span></summary>
+        <p class="muted">
+          The chart behind the "Size guide" link on the product page. Auto uses the shared chart
+          for the category. Pick Tops or Bottoms to enter this product's own measurements.
+        </p>
+        <div class="row" id="sizeGuideTypeRow" style="gap:16px; flex-wrap:wrap;">
+          <% [['', 'Auto (based on category)'], ['tops', 'Tops measurements'], ['bottoms', 'Bottoms measurements'], ['none', 'No size guide']].forEach(([val, label]) => { %>
+            <label class="inline-choice">
+              <input type="radio" name="sizeGuideType" value="<%= val %>" <%= currentGuideType===val ? 'checked' : '' %>>
+              <%= label %>
+            </label>
+          <% }) %>
+        </div>
 
-      <label>
-        <input type="checkbox" name="isCurated" value="1" <%= product && product.is_curated ? 'checked' : '' %> style="width:auto; display:inline-block; margin-right:6px;">
-        Include in "Curated" (shown under the nav's Curated filter — independent of "New")
-      </label>
+        <% [['tops', sizeGuideEditorTops], ['bottoms', sizeGuideEditorBottoms]].forEach(([type, editor]) => { %>
+          <div class="size-guide-table-field" data-guide-type="<%= type %>" style="display:none; margin-top:14px;">
+            <table>
+              <thead><tr><th>Size</th><% editor.columns.forEach(c => { %><th><%= c %></th><% }) %></tr></thead>
+              <tbody>
+                <% Object.keys(editor.rows).forEach(size => { %>
+                  <tr>
+                    <td><%= size %></td>
+                    <% editor.rows[size].forEach((v, i) => { %>
+                      <td><input type="number" step="0.1" name="sizeGuideValue_<%= size %>_<%= i %>" value="<%= v %>" style="max-width:90px;"></td>
+                    <% }) %>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+            <p class="muted" style="margin-top:6px;">Inches. Converted to cm and international sizing automatically on the product page.</p>
+          </div>
+        <% }) %>
+      </details>
 
-      <label for="description">Description</label>
-      <textarea id="description" name="description"><%= product ? product.description : '' %></textarea>
-
-      <% if (product && product.photos.length) { %>
-        <label>Existing photos (uncheck to remove, pick one as the main image)</label>
-        <div class="photo-grid">
-          <% product.photos.forEach((url, i) => { %>
-            <div class="item">
-              <img src="<%= url %>" alt="">
-              <label style="margin:0; font-weight:400;">
-                <input type="checkbox" name="keepPhotos" value="<%= url %>" checked style="width:auto;"> keep
-              </label>
-              <label style="margin:0; font-weight:400;">
-                <input type="radio" name="mainPhoto" value="<%= url %>" <%= i === 0 ? 'checked' : '' %> style="width:auto;"> main
-              </label>
+      <%# ---------- Info sections (folded) ---------- %>
+      <% const sectionsForForm = product ? (product.infoSections || []) : (defaultInfoSections || []); %>
+      <details class="card section fold">
+        <summary><h2>Info sections</h2><span class="muted"><%= sectionsForForm.map(x => x.title).filter(Boolean).join(', ') || 'None' %></span></summary>
+        <p class="muted">
+          Expandable sections on the product page, like "Composition &amp; care". Reword, remove,
+          or add more. A section with a blank title is removed when you save.
+        </p>
+        <div id="infoSections">
+          <% sectionsForForm.forEach(sec => { %>
+            <div class="info-section-row" style="border:1px solid var(--line); padding:14px; margin-bottom:12px;">
+              <input type="text" name="infoTitle" placeholder="Section title" value="<%= sec.title %>">
+              <textarea name="infoBody" placeholder="Section text" style="margin-top:8px;"><%= sec.body %></textarea>
+              <button type="button" class="btn small secondary remove-info-section" style="margin-top:8px;">Remove section</button>
             </div>
           <% }) %>
         </div>
-      <% } %>
+        <button type="button" id="addInfoSectionBtn" class="btn small secondary">+ Add another section</button>
+      </details>
 
-      <label for="newPhotos">Add photos (becomes the main image only if no existing photo is picked as main above)</label>
-      <input type="file" id="newPhotos" name="newPhotos" accept="image/*" multiple>
-
-      <h2>Info sections</h2>
-      <p class="muted">
-        Shown as expandable sections on this product's page — "Composition &amp; care" and
-        "Shipping &amp; returns" are here by default since cuts and care differ, but you can
-        reword either one, delete a section this product doesn't need, or add more (a "Fit
-        notes" section, say). Leave a section's title blank to remove it when you save.
-      </p>
-      <div id="infoSections">
-        <% const sectionsForForm = product ? (product.infoSections || []) : (defaultInfoSections || []); %>
-        <% sectionsForForm.forEach(sec => { %>
-          <div class="info-section-row" style="border:1px solid var(--line); padding:14px; margin-bottom:12px;">
-            <input type="text" name="infoTitle" placeholder="Section title" value="<%= sec.title %>">
-            <textarea name="infoBody" placeholder="Section text" style="margin-top:8px;"><%= sec.body %></textarea>
-            <button type="button" class="btn small secondary remove-info-section" style="margin-top:8px;">Remove section</button>
-          </div>
-        <% }) %>
-      </div>
-      <button type="button" id="addInfoSectionBtn" class="btn small secondary">+ Add another section</button>
-
-      <% if (product && variants && variants.length) { %>
-        <h2>Stock</h2>
-        <p class="muted">
-          One row per size/colour combination, worked out from the sizes and colours above
-          (or the category's default sizes if the sizes field is left blank).
-          Change the sizes, category or colours and save to add or remove rows — new rows
-          start at 0 until you set a number here and save again.
-        </p>
-        <table>
-          <thead><tr><th>Size</th><th>Colour</th><th>In stock</th></tr></thead>
-          <tbody>
-            <% variants.forEach(v => { %>
-              <tr>
-                <td><%= v.size %></td>
-                <td><%= v.color %></td>
-                <td style="max-width:110px;">
-                  <input type="number" name="stock[<%= v.id %>]" min="0" step="1" value="<%= v.stock %>">
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      <% } %>
-
-      <div style="margin-top:26px;">
-        <button type="submit" class="btn">Save</button>
+      <div class="save-bar">
         <a class="btn secondary" href="/admin/products">Cancel</a>
+        <button type="submit" class="btn"><%= product ? 'Save changes' : 'Create product' %></button>
       </div>
     </form>
   </div>

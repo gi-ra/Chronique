@@ -1,32 +1,51 @@
+<%
+  const STATUS = {
+    active: ['Active', 'pill-green'], disabled: ['Off', 'pill-grey'], scheduled: ['Scheduled', 'pill-amber'],
+    ended: ['Expired', 'pill-grey'], used_up: ['Used up', 'pill-grey'],
+  };
+  const fmtDate = (s) => s ? s.split('-').reverse().join('/') : '';
+%>
 <!DOCTYPE html>
 <html lang="en">
-<head><%- include('../partials/head', { pageTitle: 'Discounts' }) %></head>
+<head><%- include('../partials/head', { pageTitle: 'Discount codes' }) %></head>
 <body>
   <%- include('../partials/nav') %>
   <div class="wrap">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="page-head">
       <h1>Discount codes</h1>
       <a class="btn" href="/admin/discounts/new">+ Add code</a>
     </div>
+    <p class="muted">Codes shoppers type in the cart. To mark down a product itself, set a sale price on the product, or tick several on the Products page and use "Put on sale".</p>
 
     <% if (!codes.length) { %>
       <p class="empty">No discount codes yet.</p>
     <% } else { %>
     <table>
       <thead>
-        <tr><th>Code</th><th>Discount</th><th>Minimum order</th><th>Uses</th><th>Status</th><th></th></tr>
+        <tr><th>Code</th><th>Gives</th><th>Applies to</th><th>Dates</th><th>Uses</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         <% codes.forEach(c => { %>
           <tr>
-            <td><strong><%= c.code %></strong></td>
-            <td><%= c.type === 'percent' ? c.value + '%' : '$' + (c.value / 100).toFixed(2) %></td>
-            <td><%= c.min_subtotal_cents ? '$' + (c.min_subtotal_cents / 100).toFixed(2) : '—' %></td>
+            <td><a href="/admin/discounts/<%= c.id %>/edit" style="text-decoration:none;"><strong class="mono-text"><%= c.code %></strong></a></td>
+            <td>
+              <%= c.type === 'percent' ? c.value + '% off' : c.type === 'fixed' ? '$' + (c.value / 100).toFixed(2) + ' off' : 'Free shipping' %>
+              <% if (c.min_subtotal_cents) { %><br><span class="muted">over $<%= (c.min_subtotal_cents / 100).toFixed(0) %></span><% } %>
+            </td>
+            <td>
+              <% if (c.applies_to === 'all') { %>Whole order<% } else { %>
+                <span title="<%= c.targetNames.join(', ') %>"><%= c.targetNames.slice(0, 2).join(', ') %><%= c.targetNames.length > 2 ? ' +' + (c.targetNames.length - 2) + ' more' : '' %></span>
+              <% } %>
+            </td>
+            <td class="muted" style="white-space:nowrap;">
+              <% if (c.starts_at || c.ends_at) { %><%= fmtDate(c.starts_at) || 'Now' %> – <%= fmtDate(c.ends_at) || 'ongoing' %><% } else { %>Any time<% } %>
+            </td>
             <td><%= c.used_count %><%= c.max_uses ? ' / ' + c.max_uses : '' %></td>
-            <td><%= c.active ? 'Active' : 'Disabled' %></td>
+            <td><span class="pill <%= STATUS[c.status][1] %>"><%= STATUS[c.status][0] %></span></td>
             <td style="white-space:nowrap;">
+              <a class="btn small secondary" href="/admin/discounts/<%= c.id %>/edit">Edit</a>
               <form class="inline" method="POST" action="/admin/discounts/<%= c.id %>/toggle">
-                <button class="btn small secondary"><%= c.active ? 'Disable' : 'Enable' %></button>
+                <button class="btn small secondary"><%= c.active ? 'Switch off' : 'Switch on' %></button>
               </form>
               <form class="inline" method="POST" action="/admin/discounts/<%= c.id %>/delete" onsubmit="return confirm('Delete this code?');">
                 <button class="btn small danger">Delete</button>
@@ -38,5 +57,6 @@
     </table>
     <% } %>
   </div>
+  <style>.mono-text{ font-family:var(--mono); font-weight:500; letter-spacing:.03em; }</style>
 </body>
 </html>

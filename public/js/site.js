@@ -867,7 +867,7 @@ function renderCartPage(){
   `;
 
   let shippingSettings = { auFreeThresholdCents: 0 };
-  let appliedDiscount = null; // { code, discountCents } once validated
+  let appliedDiscount = null; // { code, discountCents, freeShipping } once validated
   let currentQuote = null; // { cents, isLocalDelivery, label, note } once a quote succeeds
   let quoteRequestId = 0;
 
@@ -888,7 +888,8 @@ function renderCartPage(){
   }
 
   function recalcTotals(){
-    const shippingCents = currentQuote ? currentQuote.cents : 0;
+    const freeShipping = !!(appliedDiscount && appliedDiscount.freeShipping);
+    const shippingCents = currentQuote && !freeShipping ? currentQuote.cents : 0;
     const discountCents = appliedDiscount ? appliedDiscount.discountCents : 0;
     const total = Math.max(0, subtotal - discountCents / 100 + shippingCents / 100);
 
@@ -898,7 +899,7 @@ function renderCartPage(){
     document.getElementById('cartTotalVal').textContent = money(total);
 
     const discountRow = document.getElementById('cartDiscountRow');
-    if(appliedDiscount){
+    if(appliedDiscount && !freeShipping){
       discountRow.style.display = '';
       document.getElementById('cartDiscountVal').textContent = `-${money(discountCents / 100)}`;
     }else{
@@ -944,6 +945,8 @@ function renderCartPage(){
 
       if(data.isLocalDelivery){
         noteEl.textContent = data.label;
+      } else if(appliedDiscount && appliedDiscount.freeShipping){
+        noteEl.textContent = '';
       } else if(address.country === 'AU' && data.cents > 0 && shippingSettings.auFreeThresholdCents){
         const remainingCents = shippingSettings.auFreeThresholdCents - Math.round(subtotal * 100);
         if(remainingCents > 0){
@@ -984,7 +987,10 @@ function renderCartPage(){
       const res = await fetch('/api/discount/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, subtotalCents: Math.round(subtotal * 100) }),
+        body: JSON.stringify({
+          code,
+          items: getCart().map(l => ({ productId: l.productId, quantity: l.qty })),
+        }),
       });
       const data = await res.json();
       if(!res.ok || !data.valid){
@@ -993,8 +999,10 @@ function renderCartPage(){
         recalcTotals();
         return;
       }
-      appliedDiscount = { code, discountCents: data.discountCents };
-      note.textContent = `"${code.toUpperCase()}" applied.`;
+      appliedDiscount = { code, discountCents: data.discountCents, freeShipping: !!data.freeShipping };
+      note.textContent = data.freeShipping
+        ? `"${code.toUpperCase()}" applied — free shipping.`
+        : `"${code.toUpperCase()}" applied.`;
       recalcTotals();
     }catch(e){
       note.textContent = 'Could not reach the server. Please try again.';

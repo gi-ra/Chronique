@@ -1,29 +1,79 @@
+<%
+  // Grouped so the bar stays short. Each link's href is matched against the
+  // current URL (in the script below) to underline where you are.
+  const navGroups = [
+    { label: 'Shop', links: [
+      ['/admin/products', 'Products'],
+      ['/admin/collections', 'Collections'],
+      ['/admin/categories', 'Categories'],
+      ['/admin/discounts', 'Discount codes'],
+    ] },
+    { label: 'Orders', links: [
+      ['/admin/orders', 'All orders'],
+      ['/admin/orders?status=paid', 'To ship'],
+      ['/admin/orders/new', 'Record a sale'],
+    ] },
+    { label: 'Content', links: [
+      ['/admin/news', 'News'],
+      ['/admin/studio?type=sound', 'Studio'],
+      ['/admin/events', 'Events'],
+      ['/admin/gathering', 'Gathering photos'],
+      ['/admin/settings', 'Site images & text'],
+    ] },
+  ];
+%>
 <header class="admin-header">
   <a class="brand" href="/admin"><img src="/assets/brandmark-word.png" alt="Chronique"><span>Admin</span></a>
   <nav>
-    <a href="/admin/products">Products</a>
-    <a href="/admin/collections">Collections</a>
-    <a href="/admin/orders">Orders</a>
-    <a href="/admin/discounts">Discounts</a>
-    <a href="/admin/news">News</a>
-    <a href="/admin/studio?type=sound">Studio</a>
-    <a href="/admin/gathering">Gathering</a>
-    <a href="/admin/events">Events</a>
-    <a href="/admin/leads">Leads</a>
-    <a href="/admin/settings">Site images</a>
-    <a href="/" target="_blank">View site</a>
+    <a href="/admin" data-exact>Overview</a>
+    <% navGroups.forEach(g => { %>
+      <div class="nav-group">
+        <button type="button" aria-haspopup="true"><%= g.label %></button>
+        <div class="nav-menu">
+          <% g.links.forEach(([href, label]) => { %><a href="<%= href %>"><%= label %></a><% }) %>
+        </div>
+      </div>
+    <% }) %>
+    <a href="/admin/leads">Customers</a>
+    <a href="/admin/store-settings">Settings</a>
+    <a href="/" target="_blank">View site &nearr;</a>
     <form class="inline" method="POST" action="/admin/logout" style="margin-left:6px;">
       <button type="submit" class="btn small secondary">Log out</button>
     </form>
   </nav>
 </header>
 <script>
-  // Underline the section you're in.
+  // Underline the section you're in (and its group, for dropdown links).
   (function(){
-    var path = location.pathname;
-    document.querySelectorAll('header.admin-header nav a').forEach(function(a){
-      var href = a.getAttribute('href').split('?')[0];
-      if (href !== '/' && href !== '/admin' && path.indexOf(href) === 0) a.classList.add('active');
+    var path = location.pathname, search = location.search;
+    var links = Array.prototype.slice.call(document.querySelectorAll('header.admin-header nav a'));
+    var best = null, bestLen = -1;
+    links.forEach(function(a){
+      var href = a.getAttribute('href');
+      if (href === '/') return;
+      var parts = href.split('?'), base = parts[0], q = parts[1];
+      var hit = a.hasAttribute('data-exact') ? path === base : (path === base || path.indexOf(base + '/') === 0);
+      if (q && search.indexOf(q) === -1) hit = false;
+      var score = base.length + (q ? 100 : 0);
+      if (hit && score > bestLen) { best = a; bestLen = score; }
     });
+    // Tap to open on phones (iOS doesn't focus a tapped button); tap
+    // anywhere else to close.
+    document.querySelectorAll('.nav-group > button').forEach(function(btn){
+      btn.addEventListener('click', function(e){
+        e.stopPropagation();
+        var g = btn.parentNode, wasOpen = g.classList.contains('open');
+        document.querySelectorAll('.nav-group.open').forEach(function(o){ o.classList.remove('open'); });
+        if (!wasOpen) g.classList.add('open');
+      });
+    });
+    document.addEventListener('click', function(){
+      document.querySelectorAll('.nav-group.open').forEach(function(o){ o.classList.remove('open'); });
+    });
+    if (best) {
+      best.classList.add('active');
+      var group = best.closest('.nav-group');
+      if (group) group.classList.add('active');
+    }
   })();
 </script>

@@ -83,10 +83,65 @@
   .tabs a.active{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
   .count-badge{ font-family:var(--serif); font-size:38px; font-weight:700; }
   .grid-3{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  /* ---- page furniture ---- */
+  .page-head{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+  .page-head h1{ margin:0; }
+  .back-link{ display:inline-block; font-family:var(--mono); font-size:11px; letter-spacing:.03em; color:var(--ink-faint); text-decoration:none; margin-bottom:10px; }
+  .back-link:hover{ color:var(--ink); }
+  .notice-box{ background:#EAF3EA; border:1px solid #cfe3cf; color:#2E6B33; padding:12px 16px; margin:16px 0; font-size:14px; }
+  .pill{ display:inline-block; padding:3px 8px; font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; white-space:nowrap; background:var(--paper-dim); color:var(--ink-soft); }
+  .pill-green{ background:#EAF3EA; color:#2E6B33; }
+  .pill-amber{ background:#FCF3E3; color:#9A6A15; }
+  .pill-red{ background:#FBEAE9; color:#B3261E; }
+  .pill-grey{ background:#ECEAE5; color:#6b675e; }
+  .pill-stack{ display:flex; flex-wrap:wrap; gap:4px; }
+
+  /* ---- form sections ---- */
+  .card.section > h2, .card.section > summary h2{ margin:0 0 4px; }
+  .card.section > h2{ margin-bottom:12px; }
+  .inline-choice{ display:inline-flex; align-items:center; gap:8px; width:auto; font-family:inherit; font-size:14px; text-transform:none; letter-spacing:0; color:var(--ink); }
+  .choice-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .choice{ display:flex; gap:10px; align-items:flex-start; margin:0; padding:14px; border:1px solid var(--line); cursor:pointer; font-family:inherit; font-size:14px; text-transform:none; letter-spacing:0; color:var(--ink); }
+  .choice:has(input:checked){ border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+  .choice input{ margin-top:3px; }
+  details.fold > summary{ list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  details.fold > summary::-webkit-details-marker{ display:none; }
+  details.fold > summary h2::after{ content:' +'; font-family:var(--mono); font-weight:400; color:var(--ink-faint); }
+  details.fold[open] > summary h2::after{ content:' –'; }
+  details.fold[open] > summary{ margin-bottom:12px; }
+  .hint-details summary{ cursor:pointer; font-size:12.5px; color:var(--ink-faint); margin-top:8px; }
+  .save-bar{
+    position:sticky; bottom:0; z-index:20; display:flex; justify-content:flex-end; gap:10px;
+    margin:24px -24px 0; padding:14px 24px; background:rgba(250,248,244,0.94);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-top:1px solid var(--line);
+  }
+
+  /* ---- grouped nav ---- */
+  .nav-group{ position:relative; }
+  .nav-group > button{
+    background:none; border:none; padding:4px 0; cursor:pointer; font-family:var(--mono); font-size:11.5px;
+    letter-spacing:.03em; color:var(--ink-faint); border-bottom:1px solid transparent;
+  }
+  .nav-group > button::after{ content:' ▾'; font-size:9px; }
+  .nav-group:hover > button, .nav-group:focus-within > button{ color:var(--ink); }
+  .nav-group.active > button{ color:var(--ink); border-bottom-color:var(--ink); }
+  .nav-menu{
+    display:none; position:absolute; top:100%; left:-14px; min-width:190px; padding:8px 0; margin-top:6px;
+    background:var(--paper); border:1px solid var(--line); box-shadow:0 10px 30px rgba(18,17,16,.08);
+  }
+  .nav-menu::before{ content:''; position:absolute; top:-8px; left:0; right:0; height:8px; }
+  .nav-group:hover .nav-menu, .nav-group:focus-within .nav-menu, .nav-group.open .nav-menu{ display:block; }
+  header.admin-header .nav-menu a{ display:block; padding:8px 14px; border:none; }
+  header.admin-header .nav-menu a:hover{ background:var(--paper-dim); }
+  header.admin-header .nav-menu a.active{ color:var(--ink); background:var(--paper-dim); }
+
   @media(max-width:640px){
     .grid-3{ grid-template-columns:1fr; } .row{ flex-direction:column; gap:0; }
     header.admin-header{ position:static; }
     .wrap{ padding:0 16px 60px; }
     table{ display:block; overflow-x:auto; }
+    .choice-row{ grid-template-columns:1fr; }
+    .save-bar{ margin:24px -16px 0; padding:12px 16px; }
+    .nav-menu{ left:auto; right:-14px; }
   }
 </style>

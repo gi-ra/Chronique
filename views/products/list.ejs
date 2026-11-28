@@ -4,13 +4,17 @@
 <body>
   <%- include('../partials/nav') %>
   <div class="wrap">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="page-head">
       <h1>Products</h1>
       <div>
         <a class="btn secondary" href="/admin/products/import">Import from CSV</a>
         <a class="btn" href="/admin/products/new">+ Add product</a>
       </div>
     </div>
+
+    <% if (notice) { %>
+      <div class="notice-box"><%= notice %></div>
+    <% } %>
 
     <% if (!products.length) { %>
       <p class="empty">No products yet.</p>
@@ -19,56 +23,112 @@
       <div>
         <input type="text" id="productSearch" placeholder="Search by name or category…">
       </div>
-      <div style="max-width:200px;">
-        <select id="stockFilter">
-          <option value="">All stock levels</option>
+      <div style="max-width:220px;">
+        <select id="statusFilter">
+          <option value="">All products</option>
+          <option value="live">Showing in shop</option>
+          <option value="hidden">Hidden</option>
+          <option value="sale">On sale</option>
           <option value="out">Sold out</option>
           <option value="low">Running low</option>
-          <option value="ok">In stock</option>
         </select>
       </div>
     </div>
+
+    <form method="POST" action="/admin/products/bulk" id="bulkForm">
+      <div class="bulk-bar" id="bulkBar">
+        <strong id="bulkCount">0 selected</strong>
+        <select name="action" id="bulkAction" style="width:auto;">
+          <option value="">Choose an action…</option>
+          <optgroup label="Sale">
+            <option value="sale">Put on sale (% off)…</option>
+            <option value="clear_sale">Remove sale</option>
+          </optgroup>
+          <optgroup label="Shop visibility">
+            <option value="show">Show in shop</option>
+            <option value="hide">Hide from shop</option>
+          </optgroup>
+          <optgroup label="Tags">
+            <option value="new_on">Mark as New</option>
+            <option value="new_off">Remove New tag</option>
+            <option value="curated_on">Add to Curated</option>
+            <option value="curated_off">Remove from Curated</option>
+          </optgroup>
+          <% if (collections.length) { %>
+          <optgroup label="Collections">
+            <option value="add_collection">Add to collection…</option>
+            <option value="remove_collection">Remove from collection…</option>
+          </optgroup>
+          <% } %>
+        </select>
+        <span class="bulk-extra" data-for="sale" style="display:none;">
+          <input type="number" name="percent" min="1" max="99" step="1" placeholder="% off" style="width:90px;">
+          <span class="muted">from</span>
+          <input type="date" name="saleStarts" style="width:auto;">
+          <span class="muted">to</span>
+          <input type="date" name="saleEnds" style="width:auto;">
+        </span>
+        <span class="bulk-extra" data-for="add_collection remove_collection" style="display:none;">
+          <select name="collection" style="width:auto;">
+            <% collections.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %>
+          </select>
+        </span>
+        <button type="submit" class="btn small">Apply</button>
+      </div>
+    </form>
+
     <p class="muted" id="productCount"></p>
     <table id="productsTable">
       <thead>
-        <tr><th></th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>New</th><th></th></tr>
+        <tr>
+          <th style="width:28px;"><input type="checkbox" id="selectAll" aria-label="Select all shown" style="width:auto;"></th>
+          <th></th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th></th>
+        </tr>
       </thead>
       <tbody id="productsBody">
         <% products.forEach((p, i) => { %>
-          <tr data-name="<%= p.name.toLowerCase() %>" data-category="<%= p.category.toLowerCase() %>" data-stock="<%= p.stockState %>">
+          <tr data-name="<%= p.name.toLowerCase() %>" data-category="<%= p.category.toLowerCase() %>" data-stock="<%= p.stockState %>" data-live="<%= p.is_active ? 'live' : 'hidden' %>" data-sale="<%= p.saleState %>" class="<%= p.is_active ? '' : 'is-hidden' %>">
+            <td><input type="checkbox" class="row-check" name="ids" value="<%= p.id %>" form="bulkForm" style="width:auto;"></td>
             <td><img class="thumb" src="<%= p.photos[0] || '' %>" alt=""></td>
-            <td><%= p.name %></td>
+            <td><a href="/admin/products/<%= p.id %>/edit" style="text-decoration:none;"><strong style="font-weight:600;"><%= p.name %></strong></a></td>
             <td><%= p.category %></td>
-            <td>
-              <% if (p.onSale) { %>
+            <td style="white-space:nowrap;">
+              <% if (p.saleState === 'active') { %>
                 <span style="text-decoration:line-through; color:var(--ink-faint);">$<%= p.price %></span>
-                $<%= p.sale_price %> <span class="stock-pill stock-low">Sale</span>
+                $<%= p.sale_price %>
               <% } else { %>$<%= p.price %><% } %>
             </td>
             <td>
               <% if (p.stockState === 'out') { %>
-                <span class="stock-pill stock-out">Sold out</span>
+                <span class="pill pill-red">Sold out</span>
               <% } else if (p.stockState === 'low') { %>
-                <span class="stock-pill stock-low"><%= p.totalStock %> left</span>
+                <span class="pill pill-amber"><%= p.totalStock %> left</span>
               <% } else { %>
-                <span class="stock-pill stock-ok"><%= p.totalStock %> in stock</span>
+                <span class="pill pill-green"><%= p.totalStock %> in stock</span>
               <% } %>
             </td>
-            <td><%= p.is_new ? 'Yes' : '' %></td>
+            <td class="pill-stack">
+              <% if (!p.is_active) { %><span class="pill pill-grey">Hidden</span><% } %>
+              <% if (p.saleState === 'active') { %><span class="pill pill-red">Sale<%= p.sale_ends ? ' to ' + p.sale_ends.slice(5).split('-').reverse().join('/') : '' %></span><% } %>
+              <% if (p.saleState === 'scheduled') { %><span class="pill pill-amber">Sale from <%= p.sale_starts.slice(5).split('-').reverse().join('/') %></span><% } %>
+              <% if (p.saleState === 'ended') { %><span class="pill pill-grey">Sale ended</span><% } %>
+              <% if (p.is_new) { %><span class="pill">New</span><% } %>
+              <% if (p.is_curated) { %><span class="pill">Curated</span><% } %>
+            </td>
             <td style="white-space:nowrap;">
               <form class="inline" method="POST" action="/admin/products/<%= p.id %>/move">
                 <input type="hidden" name="direction" value="up">
-                <button class="btn small secondary" <%= i===0 ? 'disabled' : '' %>>&uarr;</button>
+                <button class="btn small secondary" title="Move up" <%= i===0 ? 'disabled' : '' %>>&uarr;</button>
               </form>
               <form class="inline" method="POST" action="/admin/products/<%= p.id %>/move">
                 <input type="hidden" name="direction" value="down">
-                <button class="btn small secondary" <%= i===products.length-1 ? 'disabled' : '' %>>&darr;</button>
+                <button class="btn small secondary" title="Move down" <%= i===products.length-1 ? 'disabled' : '' %>>&darr;</button>
               </form>
               <a class="btn small secondary" href="/admin/products/<%= p.id %>/edit">Edit</a>
               <form class="inline" method="POST" action="/admin/products/<%= p.id %>/duplicate">
-                <button class="btn small secondary">Duplicate</button>
+                <button class="btn small secondary" title="Copies start hidden">Duplicate</button>
               </form>
-              <form class="inline" method="POST" action="/admin/products/<%= p.id %>/delete" onsubmit="return confirm('Delete this product?');">
+              <form class="inline" method="POST" action="/admin/products/<%= p.id %>/delete" onsubmit="return confirm('Delete this product for good? To take it off the shop but keep it, use Hide instead.');">
                 <button class="btn small danger">Delete</button>
               </form>
             </td>
@@ -80,29 +140,58 @@
     <% } %>
   </div>
   <style>
-    .stock-pill{ display:inline-block; padding:3px 10px; border-radius:0; font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; white-space:nowrap; }
-    .stock-pill.stock-ok{ background:#EAF3EA; color:#2E6B33; }
-    .stock-pill.stock-low{ background:#FCF3E3; color:#9A6A15; }
-    .stock-pill.stock-out{ background:#FBEAE9; color:#B3261E; }
+    tr.is-hidden td:not(:first-child):not(:last-child){ opacity:.55; }
+    .bulk-bar{
+      display:none; align-items:center; gap:10px; flex-wrap:wrap;
+      position:sticky; top:72px; z-index:10;
+      padding:12px 14px; margin-bottom:12px; background:var(--ink); color:var(--paper);
+    }
+    .bulk-bar.show{ display:flex; }
+    .bulk-bar select, .bulk-bar input{ padding:7px 10px; font-size:13px; }
+    .bulk-bar .muted{ color:rgba(250,248,244,.7); }
+    .bulk-bar .btn{ background:var(--paper); color:var(--ink); border-color:var(--paper); }
+    .bulk-extra{ display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    @media(max-width:640px){ .bulk-bar{ top:0; } }
   </style>
   <script>
     (function(){
       const PAGE_SIZE = 50;
       const search = document.getElementById('productSearch');
-      const stockFilter = document.getElementById('stockFilter');
+      const statusFilter = document.getElementById('statusFilter');
+      if (!search) return;
       const rows = Array.from(document.querySelectorAll('#productsBody tr'));
       const countEl = document.getElementById('productCount');
       const pagerEl = document.getElementById('productsPager');
+      const bulkBar = document.getElementById('bulkBar');
+      const bulkCount = document.getElementById('bulkCount');
+      const bulkAction = document.getElementById('bulkAction');
+      const selectAll = document.getElementById('selectAll');
       let page = 1;
+
+      function matchesStatus(row, f){
+        if (!f) return true;
+        if (f === 'live' || f === 'hidden') return row.dataset.live === f;
+        if (f === 'sale') return row.dataset.sale === 'active' || row.dataset.sale === 'scheduled';
+        return row.dataset.stock === f;
+      }
 
       function matching(){
         const q = (search.value || '').trim().toLowerCase();
-        const stock = stockFilter.value;
+        const f = statusFilter.value;
         return rows.filter(row => {
           const matchesText = !q || row.dataset.name.includes(q) || row.dataset.category.includes(q);
-          const matchesStock = !stock || row.dataset.stock === stock;
-          return matchesText && matchesStock;
+          return matchesText && matchesStatus(row, f);
         });
+      }
+
+      function visibleRows(){ return rows.filter(r => r.style.display !== 'none'); }
+
+      function updateBulk(){
+        const n = rows.filter(r => r.querySelector('.row-check').checked).length;
+        bulkCount.textContent = n + ' selected';
+        bulkBar.classList.toggle('show', n > 0);
+        const vis = visibleRows();
+        selectAll.checked = vis.length > 0 && vis.every(r => r.querySelector('.row-check').checked);
       }
 
       function apply(){
@@ -138,10 +227,26 @@
 
           pagerEl.append(prev, label, next);
         }
+        updateBulk();
       }
 
+      selectAll.addEventListener('change', () => {
+        visibleRows().forEach(r => { r.querySelector('.row-check').checked = selectAll.checked; });
+        updateBulk();
+      });
+      rows.forEach(r => r.querySelector('.row-check').addEventListener('change', updateBulk));
+
+      bulkAction.addEventListener('change', () => {
+        document.querySelectorAll('.bulk-extra').forEach(el => {
+          el.style.display = el.dataset.for.split(' ').includes(bulkAction.value) ? '' : 'none';
+        });
+      });
+      document.getElementById('bulkForm').addEventListener('submit', (e) => {
+        if (bulkAction.value === 'hide' && !confirm('Hide the selected products from the shop?')) e.preventDefault();
+      });
+
       search.addEventListener('input', () => { page = 1; apply(); });
-      stockFilter.addEventListener('change', () => { page = 1; apply(); });
+      statusFilter.addEventListener('change', () => { page = 1; apply(); });
       apply();
     })();
   </script>

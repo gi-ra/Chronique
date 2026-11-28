@@ -1,45 +1,169 @@
+<%
+  // `discount` is a saved row (snake_case), a re-shown form after an error
+  // (the posted fields, camelCase, isDraft), or null for a new code.
+  const d = discount || {};
+  const draft = !!d.isDraft;
+  const isEdit = !!d.id;
+  const f = draft ? {
+    code: d.code || '', type: d.type || 'percent', value: d.value || '',
+    minSubtotal: d.minSubtotal || '', maxUses: d.maxUses || '',
+    startsAt: d.startsAt || '', endsAt: d.endsAt || '',
+    appliesTo: d.appliesTo || 'all', active: d.active !== '0',
+    targets: [].concat(d.appliesTo === 'products' ? (d.productIds || []) : d.appliesTo === 'collections' ? (d.collectionIds || []) : []),
+  } : {
+    code: d.code || '', type: d.type || 'percent',
+    value: d.type === 'fixed' ? (d.value / 100).toFixed(2) : d.type === 'percent' ? d.value : '',
+    minSubtotal: d.min_subtotal_cents ? (d.min_subtotal_cents / 100).toFixed(2) : '',
+    maxUses: d.max_uses || '',
+    startsAt: d.starts_at || '', endsAt: d.ends_at || '',
+    appliesTo: d.applies_to || 'all', active: discount ? !!d.active : true,
+    targets: JSON.parse(d.target_ids || '[]'),
+  };
+  const title = isEdit ? 'Edit ' + (f.code || 'code') : 'Add discount code';
+%>
 <!DOCTYPE html>
 <html lang="en">
-<head><%- include('../partials/head', { pageTitle: 'Add discount code' }) %></head>
+<head><%- include('../partials/head', { pageTitle: title }) %></head>
 <body>
   <%- include('../partials/nav') %>
-  <div class="wrap">
-    <h1>Add discount code</h1>
+  <div class="wrap" style="max-width:760px;">
+    <a class="back-link" href="/admin/discounts">&larr; All discount codes</a>
+    <h1><%= title %></h1>
+    <% if (isEdit) { %><p class="muted">Used <%= d.used_count || 0 %> time<%= d.used_count === 1 ? '' : 's' %> so far.</p><% } %>
 
-    <form method="POST" action="/admin/discounts">
-      <label for="code">Code (shoppers type this at checkout — not case-sensitive)</label>
-      <input type="text" id="code" name="code" required placeholder="WELCOME10" style="text-transform:uppercase;">
+    <% if (error) { %><div class="error-box"><%= error %></div><% } %>
 
-      <div class="row">
-        <div>
-          <label for="type">Type</label>
-          <select id="type" name="type">
-            <option value="percent">Percent off</option>
-            <option value="fixed">Fixed amount off (AUD)</option>
-          </select>
+    <form method="POST" action="<%= isEdit ? '/admin/discounts/' + d.id : '/admin/discounts' %>">
+      <div class="card section">
+        <h2>The code</h2>
+        <label for="code">Code (shoppers type this in the cart, not case-sensitive)</label>
+        <input type="text" id="code" name="code" required placeholder="WELCOME10" value="<%= f.code %>" style="text-transform:uppercase;">
+
+        <label>What it gives</label>
+        <div class="choice-row" style="grid-template-columns:repeat(3,1fr);">
+          <% [['percent','Percent off','e.g. 10% off'],['fixed','Dollar amount off','e.g. $15 off'],['free_shipping','Free shipping','Shipping is free']].forEach(([val,label,sub]) => { %>
+            <label class="choice"><input type="radio" name="type" value="<%= val %>" <%= f.type===val ? 'checked' : '' %>> <span><strong><%= label %></strong><br><span class="muted"><%= sub %></span></span></label>
+          <% }) %>
         </div>
-        <div>
-          <label for="value">Value (e.g. 10 for 10%, or 15 for $15 off)</label>
-          <input type="number" id="value" name="value" min="0" step="0.01" required>
+
+        <div id="valueField">
+          <label for="value" id="valueLabel">Amount</label>
+          <input type="number" id="value" name="value" min="0" step="0.01" value="<%= f.value %>" style="max-width:200px;">
+        </div>
+
+        <label class="inline-choice" style="margin-top:20px;">
+          <input type="checkbox" id="activeBox" <%= f.active ? 'checked' : '' %>> Code is switched on
+        </label>
+        <input type="hidden" name="active" id="activeField" value="<%= f.active ? '1' : '0' %>">
+      </div>
+
+      <div class="card section">
+        <h2>What it applies to</h2>
+        <div class="choice-row" style="grid-template-columns:repeat(3,1fr);">
+          <% [['all','Whole order'],['products','Certain products'],['collections','Certain collections']].forEach(([val,label]) => { %>
+            <label class="choice"><input type="radio" name="appliesTo" value="<%= val %>" <%= f.appliesTo===val ? 'checked' : '' %>> <span><strong><%= label %></strong></span></label>
+          <% }) %>
+        </div>
+        <p class="muted" style="margin-top:10px;">For certain products or collections, the discount only comes off those items. Free shipping applies when the bag has at least one of them.</p>
+
+        <div class="target-list" data-scope="products">
+          <input type="text" class="target-filter" placeholder="Filter products…" style="margin-top:12px;">
+          <div class="target-box">
+            <% products.forEach(p => { %>
+              <label class="inline-choice target-item" data-name="<%= p.name.toLowerCase() %>">
+                <input type="checkbox" name="productIds" value="<%= p.id %>" <%= f.appliesTo==='products' && f.targets.includes(p.id) ? 'checked' : '' %>>
+                <%= p.name %><% if (!p.is_active) { %> <span class="pill pill-grey">Hidden</span><% } %>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+        <div class="target-list" data-scope="collections">
+          <% if (!collections.length) { %>
+            <p class="muted">No collections yet. <a href="/admin/collections/new">Create one</a> first.</p>
+          <% } %>
+          <div class="target-box">
+            <% collections.forEach(c => { %>
+              <label class="inline-choice target-item" data-name="<%= c.name.toLowerCase() %>">
+                <input type="checkbox" name="collectionIds" value="<%= c.id %>" <%= f.appliesTo==='collections' && f.targets.includes(c.id) ? 'checked' : '' %>>
+                <%= c.name %>
+              </label>
+            <% }) %>
+          </div>
         </div>
       </div>
 
-      <div class="row">
-        <div>
-          <label for="minSubtotal">Minimum order (AUD, optional)</label>
-          <input type="number" id="minSubtotal" name="minSubtotal" min="0" step="0.01" value="0">
+      <div class="card section">
+        <h2>Limits</h2>
+        <div class="row">
+          <div>
+            <label for="startsAt">Starts (optional)</label>
+            <input type="date" id="startsAt" name="startsAt" value="<%= f.startsAt %>">
+          </div>
+          <div>
+            <label for="endsAt">Ends (optional, last day it works)</label>
+            <input type="date" id="endsAt" name="endsAt" value="<%= f.endsAt %>">
+          </div>
         </div>
-        <div>
-          <label for="maxUses">Maximum total uses (leave blank for unlimited)</label>
-          <input type="number" id="maxUses" name="maxUses" min="1" step="1">
+        <div class="row">
+          <div>
+            <label for="minSubtotal">Minimum order (AUD, optional)</label>
+            <input type="number" id="minSubtotal" name="minSubtotal" min="0" step="0.01" value="<%= f.minSubtotal %>" placeholder="No minimum">
+          </div>
+          <div>
+            <label for="maxUses">Total uses allowed (optional)</label>
+            <input type="number" id="maxUses" name="maxUses" min="1" step="1" value="<%= f.maxUses %>" placeholder="Unlimited">
+          </div>
         </div>
+        <p class="muted" style="margin-top:10px;">Dates use Queensland time. Leave them blank for a code that works until you switch it off.</p>
       </div>
 
-      <div style="margin-top:26px;">
-        <button type="submit" class="btn">Save</button>
+      <div class="save-bar">
         <a class="btn secondary" href="/admin/discounts">Cancel</a>
+        <button type="submit" class="btn"><%= isEdit ? 'Save changes' : 'Create code' %></button>
       </div>
     </form>
   </div>
+  <style>
+    .target-box{ max-height:260px; overflow-y:auto; border:1px solid var(--line); background:#fff; padding:6px 12px; margin-top:8px; }
+    .target-item{ display:flex; padding:6px 0; margin:0; }
+  </style>
+  <script>
+    (function(){
+      var valueField = document.getElementById('valueField');
+      var valueInput = document.getElementById('value');
+      var valueLabel = document.getElementById('valueLabel');
+      function syncType(){
+        var t = document.querySelector('input[name="type"]:checked').value;
+        valueField.style.display = t === 'free_shipping' ? 'none' : '';
+        valueInput.required = t !== 'free_shipping';
+        valueLabel.textContent = t === 'percent' ? 'Percent off (1–100)' : 'Dollars off (AUD)';
+        valueInput.step = t === 'percent' ? '1' : '0.01';
+        valueInput.max = t === 'percent' ? '100' : '';
+      }
+      document.querySelectorAll('input[name="type"]').forEach(function(r){ r.addEventListener('change', syncType); });
+      syncType();
+
+      function syncScope(){
+        var scope = document.querySelector('input[name="appliesTo"]:checked').value;
+        document.querySelectorAll('.target-list').forEach(function(el){
+          el.style.display = el.dataset.scope === scope ? '' : 'none';
+        });
+      }
+      document.querySelectorAll('input[name="appliesTo"]').forEach(function(r){ r.addEventListener('change', syncScope); });
+      syncScope();
+
+      document.querySelectorAll('.target-filter').forEach(function(input){
+        input.addEventListener('input', function(){
+          var q = input.value.trim().toLowerCase();
+          input.parentNode.querySelectorAll('.target-item').forEach(function(item){
+            item.style.display = !q || item.dataset.name.indexOf(q) !== -1 ? '' : 'none';
+          });
+        });
+      });
+
+      var activeBox = document.getElementById('activeBox');
+      activeBox.addEventListener('change', function(){ document.getElementById('activeField').value = activeBox.checked ? '1' : '0'; });
+    })();
+  </script>
 </body>
 </html>

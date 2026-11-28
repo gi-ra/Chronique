@@ -1,13 +1,82 @@
+<% const ago = (iso) => {
+  const days = Math.floor((Date.now() - new Date(iso.replace(' ', 'T') + 'Z').getTime()) / 86400000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days + ' days ago';
+}; %>
 <!DOCTYPE html>
 <html lang="en">
 <head><%- include('partials/head', { pageTitle: 'Overview' }) %></head>
 <body>
   <%- include('partials/nav') %>
   <div class="wrap">
-    <h1>Overview</h1>
-    <p class="muted">Everything here updates the live site immediately after you save.</p>
+    <div class="page-head">
+      <h1>Overview</h1>
+      <div class="quick-actions">
+        <a class="btn" href="/admin/products/new">+ Add product</a>
+        <a class="btn secondary" href="/admin/orders/new">Record a sale</a>
+        <a class="btn secondary" href="/admin/discounts/new">New code</a>
+      </div>
+    </div>
+    <p class="muted">Everything here updates the live site as soon as you save.</p>
 
-    <h2 style="margin-top:28px;">Sales</h2>
+    <%# ---------- To do ---------- %>
+    <h2>To ship <span class="pill <%= toShip.length ? 'pill-amber' : 'pill-green' %>" style="vertical-align:middle;"><%= toShip.length %></span></h2>
+    <% if (!toShip.length) { %>
+      <div class="card"><span class="muted">All caught up. Nothing paid is waiting to be sent.</span></div>
+    <% } else { %>
+      <table>
+        <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Delivery</th><th>Total</th><th>Placed</th><th></th></tr></thead>
+        <tbody>
+          <% toShip.slice(0, 8).forEach(o => { %>
+            <tr>
+              <td><a href="/admin/orders/<%= o.id %>">#<%= o.id %></a></td>
+              <td><%= o.customer_name || o.customer_email || '—' %></td>
+              <td><%= o.units %></td>
+              <td>
+                <% if (o.shipping_method === 'local_hand') { %><span class="pill pill-amber">Hand-deliver</span>
+                <% } else if (o.shipping_method === 'local_courier') { %><span class="pill pill-green">Courier</span>
+                <% } else if (o.channel === 'manual') { %><span class="pill">In person</span>
+                <% } else { %><span class="muted"><%= o.shipping_method %></span><% } %>
+              </td>
+              <td>$<%= (o.total_cents / 100).toFixed(2) %></td>
+              <td class="muted"><%= ago(o.created_at) %></td>
+              <td><a class="btn small" href="/admin/orders/<%= o.id %>">Open</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% if (toShip.length > 8) { %>
+        <p><a href="/admin/orders?status=paid">See all <%= toShip.length %> orders to ship &rarr;</a></p>
+      <% } %>
+    <% } %>
+
+    <% if (lowStock.length || outOfStock.length) { %>
+      <h2>Stock to top up</h2>
+      <div class="grid-2">
+        <% if (outOfStock.length) { %>
+          <div class="card" style="border-color:#B3261E;">
+            <strong>Sold out</strong>
+            <ul class="tight-list">
+              <% outOfStock.forEach(v => { %>
+                <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> <span class="muted"><%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %></span></li>
+              <% }) %>
+            </ul>
+          </div>
+        <% } %>
+        <% if (lowStock.length) { %>
+          <div class="card" style="border-color:#E8B04B;">
+            <strong>Running low</strong>
+            <ul class="tight-list">
+              <% lowStock.forEach(v => { %>
+                <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> <span class="muted"><%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %>: <%= v.stock %> left</span></li>
+              <% }) %>
+            </ul>
+          </div>
+        <% } %>
+      </div>
+    <% } %>
+
+    <%# ---------- Numbers ---------- %>
+    <h2>Sales</h2>
     <div class="grid-3">
       <div class="card">
         <div class="count-badge">$<%= (revenue.today / 100).toFixed(0) %></div>
@@ -19,7 +88,7 @@
       </div>
       <div class="card">
         <div class="count-badge">$<%= (revenue.allTime / 100).toFixed(0) %></div>
-        <div class="muted">All time</div>
+        <div class="muted">All time · <%= counts.paidOrders %> paid orders</div>
       </div>
     </div>
 
@@ -35,65 +104,41 @@
       </table>
     <% } %>
 
-    <% if (lowStock.length || outOfStock.length) { %>
-      <h2>Stock warnings</h2>
-      <% if (lowStock.length) { %>
-        <div class="card" style="border-color:#E8B04B;">
-          <strong>Running low</strong>
-          <ul style="margin:8px 0 0; padding-left:18px;">
-            <% lowStock.forEach(v => { %>
-              <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> — <%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %>: <%= v.stock %> left</li>
-            <% }) %>
-          </ul>
-        </div>
-      <% } %>
-      <% if (outOfStock.length) { %>
-        <div class="card" style="border-color:#B3261E;">
-          <strong>Sold out</strong>
-          <ul style="margin:8px 0 0; padding-left:18px;">
-            <% outOfStock.forEach(v => { %>
-              <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> — <%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %></li>
-            <% }) %>
-          </ul>
-        </div>
-      <% } %>
-    <% } %>
-
-    <h2>Content</h2>
+    <h2>Shop at a glance</h2>
     <div class="grid-3">
-      <a class="card" href="/admin/products" style="text-decoration:none;">
-        <div class="count-badge"><%= counts.products %></div>
-        <div class="muted">Products</div>
+      <a class="card stat-link" href="/admin/products">
+        <div class="count-badge"><%= counts.products - shopStats.hidden %></div>
+        <div class="muted">Products in the shop<%= shopStats.hidden ? ' · ' + shopStats.hidden + ' hidden' : '' %></div>
       </a>
-      <a class="card" href="/admin/orders" style="text-decoration:none;">
-        <div class="count-badge"><%= counts.orders %></div>
-        <div class="muted">Orders (<%= counts.paidOrders %> paid)</div>
+      <a class="card stat-link" href="/admin/products">
+        <div class="count-badge"><%= shopStats.onSale %></div>
+        <div class="muted">On sale right now</div>
       </a>
-      <a class="card" href="/admin/discounts" style="text-decoration:none;">
-        <div class="count-badge">%</div>
-        <div class="muted">Discount codes</div>
+      <a class="card stat-link" href="/admin/discounts">
+        <div class="count-badge"><%= shopStats.activeCodes %></div>
+        <div class="muted">Discount codes active</div>
       </a>
-      <a class="card" href="/admin/leads" style="text-decoration:none;">
+      <a class="card stat-link" href="/admin/leads">
         <div class="count-badge"><%= counts.leads %></div>
-        <div class="muted">Leads (mailing list + back-in-stock)</div>
+        <div class="muted">Customers &amp; sign-ups</div>
       </a>
-      <a class="card" href="/admin/news" style="text-decoration:none;">
+      <a class="card stat-link" href="/admin/news">
         <div class="count-badge"><%= counts.news %></div>
         <div class="muted">News posts</div>
       </a>
-      <a class="card" href="/admin/studio?type=sound" style="text-decoration:none;">
+      <a class="card stat-link" href="/admin/studio?type=sound">
         <div class="count-badge"><%= counts.sound + counts.screen %></div>
-        <div class="muted">Studio videos (<%= counts.sound %> sound / <%= counts.screen %> screen)</div>
-      </a>
-      <a class="card" href="/admin/gathering" style="text-decoration:none;">
-        <div class="count-badge"><%= counts.gathering %></div>
-        <div class="muted">Gathering photos</div>
-      </a>
-      <a class="card" href="/admin/settings" style="text-decoration:none;">
-        <div class="count-badge">&#8594;</div>
-        <div class="muted">Home / About / Gathering hero photos, shipping</div>
+        <div class="muted">Studio videos</div>
       </a>
     </div>
   </div>
+  <style>
+    .quick-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+    .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .tight-list{ margin:10px 0 0; padding-left:18px; font-size:14px; line-height:1.7; }
+    .stat-link{ text-decoration:none; transition:border-color .2s ease; }
+    .stat-link:hover{ border-color:var(--ink); }
+    @media(max-width:640px){ .grid-2{ grid-template-columns:1fr; } }
+  </style>
 </body>
 </html>
