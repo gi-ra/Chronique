@@ -19,7 +19,7 @@
 
       <% if (collection && collection.cover_photo) { %>
         <label>Current cover photo</label>
-        <img src="<%= collection.cover_photo %>" style="width:180px; border-radius:8px; display:block;" alt="">
+        <img src="<%= collection.cover_photo %>" style="width:180px; display:block;" alt="">
       <% } %>
       <label for="coverPhoto">Cover photo <%= collection ? '(leave blank to keep current)' : '' %></label>
       <input type="file" id="coverPhoto" name="coverPhoto" accept="image/*">

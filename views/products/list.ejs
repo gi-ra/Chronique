@@ -39,7 +39,12 @@
             <td><img class="thumb" src="<%= p.photos[0] || '' %>" alt=""></td>
             <td><%= p.name %></td>
             <td><%= p.category %></td>
-            <td>$<%= p.price %></td>
+            <td>
+              <% if (p.onSale) { %>
+                <span style="text-decoration:line-through; color:var(--ink-faint);">$<%= p.price %></span>
+                $<%= p.sale_price %> <span class="stock-pill stock-low">Sale</span>
+              <% } else { %>$<%= p.price %><% } %>
+            </td>
             <td>
               <% if (p.stockState === 'out') { %>
                 <span class="stock-pill stock-out">Sold out</span>
@@ -75,7 +80,7 @@
     <% } %>
   </div>
   <style>
-    .stock-pill{ display:inline-block; padding:3px 10px; border-radius:100px; font-size:12px; white-space:nowrap; }
+    .stock-pill{ display:inline-block; padding:3px 10px; border-radius:0; font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; white-space:nowrap; }
     .stock-pill.stock-ok{ background:#EAF3EA; color:#2E6B33; }
     .stock-pill.stock-low{ background:#FCF3E3; color:#9A6A15; }
     .stock-pill.stock-out{ background:#FBEAE9; color:#B3261E; }

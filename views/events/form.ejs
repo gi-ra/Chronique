@@ -46,14 +46,14 @@
 
       <div id="eventPhotoField" style="<%= mediaType === 'video' ? 'display:none;' : '' %>">
         <% if (event && event.photo) { %>
-          <img src="<%= event.photo %>" style="width:180px; border-radius:8px; display:block; margin-bottom:10px;" alt="">
+          <img src="<%= event.photo %>" style="width:180px; display:block; margin-bottom:10px;" alt="">
         <% } %>
         <input type="file" id="photo" name="photo" accept="image/*">
       </div>
 
       <div id="eventVideoField" style="<%= mediaType === 'video' ? '' : 'display:none;' %>">
         <% if (event && event.video) { %>
-          <video src="<%= event.video %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px;" muted loop autoplay playsinline></video>
+          <video src="<%= event.video %>" style="width:220px; display:block; margin-bottom:10px;" muted loop autoplay playsinline></video>
         <% } else { %>
           <p class="muted" style="margin-top:0;">No video uploaded yet.</p>
         <% } %>

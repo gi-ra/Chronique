@@ -1,5 +1,5 @@
 <header class="admin-header">
-  <a class="brand" href="/admin">Chronique Admin</a>
+  <a class="brand" href="/admin"><img src="/assets/brandmark-word.png" alt="Chronique"><span>Admin</span></a>
   <nav>
     <a href="/admin/products">Products</a>
     <a href="/admin/collections">Collections</a>
@@ -12,8 +12,18 @@
     <a href="/admin/leads">Leads</a>
     <a href="/admin/settings">Site images</a>
     <a href="/" target="_blank">View site</a>
-    <form class="inline" method="POST" action="/admin/logout" style="margin-left:18px;">
+    <form class="inline" method="POST" action="/admin/logout" style="margin-left:6px;">
       <button type="submit" class="btn small secondary">Log out</button>
     </form>
   </nav>
 </header>
+<script>
+  // Underline the section you're in.
+  (function(){
+    var path = location.pathname;
+    document.querySelectorAll('header.admin-header nav a').forEach(function(a){
+      var href = a.getAttribute('href').split('?')[0];
+      if (href !== '/' && href !== '/admin' && path.indexOf(href) === 0) a.classList.add('active');
+    });
+  })();
+</script>

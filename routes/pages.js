@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db/database');
+const { effectivePrice } = require('../lib/pricing');
 const { absoluteUrl, renderPage } = require('../lib/seo');
 
 const router = express.Router();
@@ -52,10 +53,10 @@ router.get('/shop/:id', (req, res) => {
   const image = firstPhotoUrl(product.photos);
   const description = product.description
     ? product.description.slice(0, 300)
-    : `${product.name} — $${product.price} AUD. ${SITE_DESCRIPTION}`;
+    : `${product.name} — $${effectivePrice(product)} AUD. ${SITE_DESCRIPTION}`;
 
   renderPage(res, {
-    title: `${product.name} — $${product.price} AUD`,
+    title: `${product.name} — $${effectivePrice(product)} AUD`,
     description,
     canonicalPath: `/shop/${product.id}`,
     image,
@@ -70,7 +71,7 @@ router.get('/shop/:id', (req, res) => {
         '@type': 'Offer',
         url: absoluteUrl(`/shop/${product.id}`),
         priceCurrency: 'AUD',
-        price: String(product.price),
+        price: String(effectivePrice(product)),
         availability: stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       },
     },

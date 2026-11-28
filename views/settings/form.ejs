@@ -30,13 +30,13 @@
         </div>
 
         <div id="heroPhotoField" style="<%= settings.hero_media_type === 'video' ? 'display:none;' : '' %>">
-          <img src="<%= settings.hero_photo %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px;" alt="">
+          <img src="<%= settings.hero_photo %>" style="width:220px; display:block; margin-bottom:10px;" alt="">
           <input type="file" name="hero_photo" accept="image/*">
         </div>
 
         <div id="heroVideoField" style="<%= settings.hero_media_type === 'video' ? '' : 'display:none;' %>">
           <% if (settings.hero_video) { %>
-            <video src="<%= settings.hero_video %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px;" muted loop autoplay playsinline></video>
+            <video src="<%= settings.hero_video %>" style="width:220px; display:block; margin-bottom:10px;" muted loop autoplay playsinline></video>
           <% } else { %>
             <p class="muted" style="margin-top:0;">No video uploaded yet.</p>
           <% } %>
@@ -75,7 +75,7 @@
 
         <label for="subscribe_photo">Photo</label>
         <% if (settings.subscribe_photo) { %>
-          <img src="<%= settings.subscribe_photo %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px; object-fit:cover; aspect-ratio:4/5;" alt="">
+          <img src="<%= settings.subscribe_photo %>" style="width:220px; display:block; margin-bottom:10px; object-fit:cover; aspect-ratio:4/5;" alt="">
         <% } else { %>
           <p class="muted" style="margin-top:0;">No photo uploaded yet — a plain textured panel is shown instead.</p>
         <% } %>
@@ -99,20 +99,20 @@
 
       <div class="card">
         <label>About page hero</label>
-        <img src="<%= settings.about_hero_photo %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px;" alt="">
+        <img src="<%= settings.about_hero_photo %>" style="width:220px; display:block; margin-bottom:10px;" alt="">
         <input type="file" name="about_hero_photo" accept="image/*">
       </div>
 
       <div class="card">
         <label>Gathering page hero</label>
-        <img src="<%= settings.gathering_hero_photo %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px;" alt="">
+        <img src="<%= settings.gathering_hero_photo %>" style="width:220px; display:block; margin-bottom:10px;" alt="">
         <input type="file" name="gathering_hero_photo" accept="image/*">
       </div>
 
       <div class="card">
         <label>Email header photo</label>
         <p class="muted" style="margin-top:-4px;">Shown at the top of order confirmation and shipping update emails sent to customers. Defaults to the Chronique wordmark until you upload your own.</p>
-        <img src="<%= settings.email_header_photo %>" style="width:220px; border-radius:8px; display:block; margin-bottom:10px; background:#fff; padding:10px;" alt="">
+        <img src="<%= settings.email_header_photo %>" style="width:220px; display:block; margin-bottom:10px; background:#fff; padding:10px;" alt="">
         <input type="file" name="email_header_photo" accept="image/*">
       </div>
 

@@ -3,6 +3,7 @@ const db = require('../db/database');
 const { getStripe } = require('../lib/stripe');
 const { calculateShipping, getShippingSettings } = require('../lib/shipping');
 const { subscribeToKlaviyo } = require('../lib/klaviyo');
+const { isOnSale, effectivePrice } = require('../lib/pricing');
 
 // Every email form on the site includes a hidden "website" field that real
 // visitors never see or fill in (see the honeypot CSS in site.css) — a bot
@@ -21,7 +22,8 @@ function parseProduct(row) {
     name: row.name,
     category: row.category,
     type: row.product_type || 'garment',
-    price: row.price,
+    price: effectivePrice(row),
+    compareAtPrice: isOnSale(row) ? row.price : null,
     icon: row.icon,
     colors: JSON.parse(row.colors || '[]'),
     isNew: !!row.is_new,
@@ -317,7 +319,7 @@ router.post('/checkout/create-session', async (req, res) => {
   }
 
   const subtotalCents = resolved.reduce(
-    (sum, r) => sum + Math.round(r.product.price * 100) * r.quantity,
+    (sum, r) => sum + Math.round(effectivePrice(r.product) * 100) * r.quantity,
     0
   );
 
@@ -385,7 +387,7 @@ router.post('/checkout/create-session', async (req, res) => {
       r.variant.size,
       r.variant.color,
       r.quantity,
-      Math.round(r.product.price * 100)
+      Math.round(effectivePrice(r.product) * 100)
     );
   });
 
@@ -397,7 +399,7 @@ router.post('/checkout/create-session', async (req, res) => {
       quantity: r.quantity,
       price_data: {
         currency: 'aud',
-        unit_amount: Math.round(r.product.price * 100),
+        unit_amount: Math.round(effectivePrice(r.product) * 100),
         product_data: {
           name: `${r.product.name} — ${r.variant.size}, ${r.variant.color}`,
         },

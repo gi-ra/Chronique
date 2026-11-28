@@ -304,19 +304,25 @@ function updateBagCount(){
 
 /* ---------------- HELPERS ---------------- */
 function money(n){ return "$" + n.toFixed(0) + " AUD"; }
+// Price markup that shows the original price struck through when on sale.
+function priceHTML(p){
+  if(p.compareAtPrice){
+    return `<s class="was-price">${money(p.compareAtPrice)}</s> <span class="sale-price">${money(p.price)}</span>`;
+  }
+  return money(p.price);
+}
 function cardHTML(p){
   const colourLabel = p.colors.length > 1 ? `${p.colors.length} colours` : p.colors[0];
   return `<a class="pcard" href="/shop/${p.id}">
     <div class="frame">
-      ${p.isNew && p.inStock !== false ? '<span class="tag-new">New</span>' : ''}
-      ${p.inStock === false ? '<span class="tag-new">Sold out</span>' : ''}
+      ${p.inStock === false ? '<span class="tag-new">Sold out</span>' : (p.compareAtPrice ? '<span class="tag-new">Sale</span>' : (p.isNew ? '<span class="tag-new">New</span>' : ''))}
       <img class="pcard-photo" src="${(p.photos[0])}" alt="">
     </div>
     <div class="info">
       <div class="cat mono">${p.category}</div>
       <h3>${p.name}</h3>
       <div class="meta">
-        <span>${money(p.price)}</span>
+        <span>${priceHTML(p)}</span>
         <span>${colourLabel}</span>
       </div>
     </div>
@@ -541,7 +547,7 @@ async function renderProduct(id){
   root.innerHTML = `
     <div class="visual-col">
       <div class="visual">
-        ${p.isNew ? '<span class="tag-new">New</span>' : ''}
+        ${p.compareAtPrice ? '<span class="tag-new">Sale</span>' : (p.isNew ? '<span class="tag-new">New</span>' : '')}
         <img class="pdp-photo" id="pdpMainPhoto" src="${(p.photos[0])}" alt="">
       </div>
       ${p.photos.length > 1 ? `
@@ -551,7 +557,7 @@ async function renderProduct(id){
     </div>
     <div class="info">
       <h1>${p.name}</h1>
-      <div class="price mono">${money(p.price)}</div>
+      <div class="price mono">${priceHTML(p)}</div>
       <p class="desc">${p.desc}</p>
 
       ${hasColors ? `

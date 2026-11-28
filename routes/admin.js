@@ -8,6 +8,7 @@ const { syncVariants, PHOTO_FORMATS, sizesForType } = require('../lib/variants')
 const { getLowStockThreshold, getShippingSettings } = require('../lib/shipping');
 const { sendBackInStockEmail, sendShippingUpdateEmail } = require('../lib/mailer');
 const { getStripe } = require('../lib/stripe');
+const { isOnSale, effectivePrice, parseSalePrice } = require('../lib/pricing');
 const { parseShopifyCsv, downloadProductImages, stripDangerousTags, slugify: csvSlugify } = require('../lib/shopifyImport');
 const { DEFAULT_GUIDES, defaultGuideTypeForCategory } = require('../lib/sizeGuide');
 
@@ -273,7 +274,7 @@ router.get('/products', (req, res) => {
       let stockState = 'ok';
       if (s.total === 0) stockState = 'out';
       else if (s.lowest <= threshold) stockState = 'low';
-      return { ...p, photos: JSON.parse(p.photos || '[]'), totalStock: s.total, stockState };
+      return { ...p, onSale: isOnSale(p), photos: JSON.parse(p.photos || '[]'), totalStock: s.total, stockState };
     }),
   });
 });
@@ -291,13 +292,14 @@ router.post('/products/:id/duplicate', (req, res) => {
   const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM products').get().m;
 
   db.prepare(`
-    INSERT INTO products (id, name, category, price, icon, colors, is_new, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (id, name, category, price, sale_price, icon, colors, is_new, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     newId,
     `${original.name} (copy)`,
     original.category,
     original.price,
+    original.sale_price,
     original.icon,
     original.colors,
     0,
@@ -452,13 +454,14 @@ router.post('/products', upload.array('newPhotos', 8), (req, res) => {
   ensureCategoryExists(category);
 
   db.prepare(`
-    INSERT INTO products (id, name, category, price, icon, colors, is_new, is_curated, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (id, name, category, price, sale_price, icon, colors, is_new, is_curated, description, photos, sort_order, product_type, info_sections, size_guide_type, size_guide_data, collections)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     cleanId,
     name,
     category,
     parseFloat(price) || 0,
+    parseSalePrice(req.body.salePrice, parseFloat(price) || 0),
     icon,
     JSON.stringify(colorList),
     isNew,
@@ -541,12 +544,13 @@ router.post('/products/:id', upload.array('newPhotos', 8), (req, res) => {
   ensureCategoryExists(category);
 
   db.prepare(`
-    UPDATE products SET name=?, category=?, price=?, icon=?, colors=?, is_new=?, is_curated=?, description=?, photos=?, product_type=?, info_sections=?, size_guide_type=?, size_guide_data=?, collections=?
+    UPDATE products SET name=?, category=?, price=?, sale_price=?, icon=?, colors=?, is_new=?, is_curated=?, description=?, photos=?, product_type=?, info_sections=?, size_guide_type=?, size_guide_data=?, collections=?
     WHERE id=?
   `).run(
     name,
     category,
     parseFloat(price) || 0,
+    parseSalePrice(req.body.salePrice, parseFloat(price) || 0),
     icon,
     JSON.stringify(colorList),
     isNew,
@@ -1113,7 +1117,7 @@ router.post('/orders/manual', (req, res) => {
     return res.status(400).send('Add at least one item with a quantity before saving.');
   }
 
-  const subtotalCents = lines.reduce((sum, l) => sum + Math.round(l.product.price * 100) * l.quantity, 0);
+  const subtotalCents = lines.reduce((sum, l) => sum + Math.round(effectivePrice(l.product) * 100) * l.quantity, 0);
   const shipCents = Math.max(0, Math.round(parseFloat(shippingCents) * 100) || 0);
   const totalCents = subtotalCents + shipCents;
 
@@ -1146,7 +1150,7 @@ router.post('/orders/manual', (req, res) => {
         l.variant.size,
         l.variant.color,
         l.quantity,
-        Math.round(l.product.price * 100)
+        Math.round(effectivePrice(l.product) * 100)
       );
       decrementStock.run(l.quantity, l.variant.id);
     });

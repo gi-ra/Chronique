@@ -84,6 +84,9 @@ ensureColumn('products', 'is_curated', 'INTEGER NOT NULL DEFAULT 0');
 // webhook adds them to newsletter_subscribers (source 'checkout') only
 // after payment actually succeeds, not just because they started checkout.
 ensureColumn('orders', 'newsletter_optin', 'INTEGER NOT NULL DEFAULT 0');
+// Optional sale price set per product in admin. NULL (the default) means
+// not on sale; see lib/pricing.js for how it's applied.
+ensureColumn('products', 'sale_price', 'REAL');
 
 // Seed the canonical category list once, the first time this table is
 // empty — matches the site's original fixed categories, so the nav's Shop

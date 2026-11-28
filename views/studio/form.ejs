@@ -41,7 +41,7 @@
 
       <% if (session && session.photo) { %>
         <label>Current thumbnail</label>
-        <img src="<%= session.photo %>" style="width:180px; border-radius:8px; display:block;" alt="">
+        <img src="<%= session.photo %>" style="width:180px; display:block;" alt="">
       <% } %>
       <label for="photo">Thumbnail photo <%= session ? '(leave blank to keep current)' : '' %></label>
       <input type="file" id="photo" name="photo" accept="image/*">
