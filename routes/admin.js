@@ -62,6 +62,27 @@ router.post('/logout', (req, res) => {
 router.use(requireAdmin);
 
 /* ---------------- DASHBOARD ---------------- */
+// A dismissed stock warning stays hidden only while the stock number is
+// unchanged since it was dismissed (see product_variants.dismissed_stock).
+const NOT_DISMISSED = '(pv.dismissed_stock IS NULL OR pv.dismissed_stock != pv.stock)';
+
+// Dismiss one warning, or every current one of a kind (kind = low | out).
+router.post('/stock-alerts/dismiss', (req, res) => {
+  if (req.body.variantId) {
+    db.prepare('UPDATE product_variants SET dismissed_stock = stock WHERE id = ?').run(req.body.variantId);
+  } else if (req.body.kind === 'out') {
+    db.prepare('UPDATE product_variants SET dismissed_stock = stock WHERE stock = 0').run();
+  } else if (req.body.kind === 'low') {
+    db.prepare('UPDATE product_variants SET dismissed_stock = stock WHERE stock > 0 AND stock <= ?').run(getLowStockThreshold());
+  }
+  res.redirect('/admin#stock');
+});
+
+router.post('/stock-alerts/restore', (req, res) => {
+  db.prepare('UPDATE product_variants SET dismissed_stock = NULL').run();
+  res.redirect('/admin#stock');
+});
+
 router.get('/', (req, res) => {
   const counts = {
     products: db.prepare('SELECT COUNT(*) AS n FROM products').get().n,
@@ -109,7 +130,7 @@ router.get('/', (req, res) => {
       SELECT pv.*, p.name AS productName
       FROM product_variants pv
       JOIN products p ON p.id = pv.product_id
-      WHERE pv.stock > 0 AND pv.stock <= ? AND p.is_active = 1
+      WHERE pv.stock > 0 AND pv.stock <= ? AND p.is_active = 1 AND ${NOT_DISMISSED}
       ORDER BY pv.stock ASC
       LIMIT 10
     `)
@@ -119,10 +140,16 @@ router.get('/', (req, res) => {
       SELECT pv.*, p.name AS productName
       FROM product_variants pv
       JOIN products p ON p.id = pv.product_id
-      WHERE pv.stock = 0 AND p.is_active = 1
+      WHERE pv.stock = 0 AND p.is_active = 1 AND ${NOT_DISMISSED}
       LIMIT 10
     `)
     .all();
+  const dismissedCount = db
+    .prepare(`
+      SELECT COUNT(*) AS n FROM product_variants pv JOIN products p ON p.id = pv.product_id
+      WHERE pv.stock <= ? AND p.is_active = 1 AND pv.dismissed_stock = pv.stock
+    `)
+    .get(lowStockThreshold).n;
 
   // Paid but not yet shipped — the first thing to deal with each day.
   const toShip = db
@@ -142,7 +169,7 @@ router.get('/', (req, res) => {
     activeCodes: db.prepare('SELECT * FROM discount_codes').all().filter((c) => codeStatus(c) === 'active').length,
   };
 
-  res.render('dashboard', { counts, revenue, bestSellers, lowStock, outOfStock, toShip, shopStats });
+  res.render('dashboard', { counts, revenue, bestSellers, lowStock, outOfStock, dismissedCount, toShip, shopStats });
 });
 
 /* ================= PRODUCTS ================= */

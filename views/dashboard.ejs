@@ -49,30 +49,40 @@
       <% } %>
     <% } %>
 
-    <% if (lowStock.length || outOfStock.length) { %>
-      <h2>Stock to top up</h2>
+    <% if (lowStock.length || outOfStock.length || dismissedCount) { %>
+      <h2 id="stock">Stock to top up</h2>
+      <% if (lowStock.length || outOfStock.length) { %>
       <div class="grid-2">
-        <% if (outOfStock.length) { %>
-          <div class="card" style="border-color:#B3261E;">
-            <strong>Sold out</strong>
-            <ul class="tight-list">
-              <% outOfStock.forEach(v => { %>
-                <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> <span class="muted"><%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %></span></li>
+        <% [['out', 'Sold out', outOfStock, '#B3261E'], ['low', 'Running low', lowStock, '#E8B04B']].forEach(([kind, title, list, color]) => { if (!list.length) return; %>
+          <div class="card" style="border-color:<%= color %>;">
+            <div class="stock-card-head">
+              <strong><%= title %></strong>
+              <form class="inline" method="POST" action="/admin/stock-alerts/dismiss">
+                <input type="hidden" name="kind" value="<%= kind %>">
+                <button class="link-btn" title="Hide these until their stock numbers change">Dismiss all</button>
+              </form>
+            </div>
+            <ul class="stock-list">
+              <% list.forEach(v => { %>
+                <li>
+                  <span><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> <span class="muted"><%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %><%= kind === 'low' ? ': ' + v.stock + ' left' : '' %></span></span>
+                  <form class="inline" method="POST" action="/admin/stock-alerts/dismiss">
+                    <input type="hidden" name="variantId" value="<%= v.id %>">
+                    <button class="dismiss-btn" title="Hide until the stock number changes" aria-label="Dismiss">&times;</button>
+                  </form>
+                </li>
               <% }) %>
             </ul>
           </div>
-        <% } %>
-        <% if (lowStock.length) { %>
-          <div class="card" style="border-color:#E8B04B;">
-            <strong>Running low</strong>
-            <ul class="tight-list">
-              <% lowStock.forEach(v => { %>
-                <li><a href="/admin/products/<%= v.product_id %>/edit"><%= v.productName %></a> <span class="muted"><%= v.size !== 'ONE SIZE' ? v.size + ', ' : '' %><%= v.color %>: <%= v.stock %> left</span></li>
-              <% }) %>
-            </ul>
-          </div>
-        <% } %>
+        <% }) %>
       </div>
+      <% } %>
+      <% if (dismissedCount) { %>
+        <div class="muted" style="margin-top:8px; font-size:13px;">
+          <%= dismissedCount %> warning<%= dismissedCount === 1 ? '' : 's' %> dismissed. They come back when stock changes.
+          <form class="inline" method="POST" action="/admin/stock-alerts/restore"><button class="link-btn">Show them again</button></form>
+        </div>
+      <% } %>
     <% } %>
 
     <%# ---------- Numbers ---------- %>
@@ -135,7 +145,14 @@
   <style>
     .quick-actions{ display:flex; gap:8px; flex-wrap:wrap; }
     .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-    .tight-list{ margin:10px 0 0; padding-left:18px; font-size:14px; line-height:1.7; }
+    .stock-card-head{ display:flex; justify-content:space-between; align-items:baseline; }
+    .stock-list{ list-style:none; margin:10px 0 0; padding:0; font-size:14px; }
+    .stock-list li{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid var(--line); }
+    .stock-list li:last-child{ border-bottom:none; }
+    .dismiss-btn{ background:none; border:none; cursor:pointer; font-size:18px; line-height:1; color:var(--ink-faint); padding:2px 6px; }
+    .dismiss-btn:hover{ color:var(--ink); }
+    .link-btn{ background:none; border:none; padding:0; cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.03em; color:var(--ink-faint); text-decoration:underline; text-underline-offset:3px; }
+    .link-btn:hover{ color:var(--ink); }
     .stat-link{ text-decoration:none; transition:border-color .2s ease; }
     .stat-link:hover{ border-color:var(--ink); }
     @media(max-width:640px){ .grid-2{ grid-template-columns:1fr; } }

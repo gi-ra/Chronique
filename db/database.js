@@ -95,6 +95,10 @@ ensureColumn('products', 'sale_ends', "TEXT NOT NULL DEFAULT ''");
 // 0 hides a product from the shop (and blocks it at checkout) without
 // deleting it — for drafts, or pieces taken down for now.
 ensureColumn('products', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+// When a stock warning on the Overview is dismissed, the stock level at
+// that moment is saved here. The warning stays hidden while stock equals
+// this number and comes back as soon as it changes. NULL = not dismissed.
+ensureColumn('product_variants', 'dismissed_stock', 'INTEGER');
 
 // discount_codes gained a 'free_shipping' type, which needs a different
 // CHECK constraint. SQLite can't alter a constraint in place, so an older
